@@ -1,21 +1,23 @@
-/* 管理台 · RTDB CRUD + 票面设计器 + Cloud Functions 用户管理 */
+/* 管理台 · RTDB CRUD + 票面设计器 + 用户管理（Functions 优先，secondary-app 降级） */
 AU.require('admin',(err,st)=>{if(err){location.href='index.html#'+err;return;}boot(st);});
 function boot(ST0){
 $('abName').textContent=ST0.profile.name+'（'+ST0.uidNo+'）';
 $('abOut').onclick=()=>AU.signOut().then(()=>location.href='index.html');
-let logs=[];
-R('audit').limitToLast(300).on('value',s=>{logs=[];s.forEach(c=>logs.push(Object.assign({id:c.key},c.val())));logs.reverse();if(!$('s-log').hidden)paintLog();});
-startMirror('admin',null,ST0.user.uid,()=>{paintOv();});
-let mbMode='ok';
+const SEL=new Set();
+let logs=[],dwCtx=null,mbMode='ok',cur='ov';
+R('audit').limitToLast(300).on('value',s=>{logs=[];s.forEach(c=>logs.push(Object.assign({id:c.key},c.val())));logs.reverse();if(cur==='log')paintLog();});
+window.onMirror=()=>{repaint();};
+startMirror('admin',null,ST0.user.uid,()=>{repaint();});
 function msg(icon,text,mode,cb){mode=mode||'ok';$('mbIcon').textContent=icon==='?'?'?':'ⓘ';$('mbText').textContent=text;mbMode=mode;
  const bb=$('mbBtns');bb.innerHTML='';const mk=(l,fn)=>{const b=document.createElement('button');b.textContent=l;b.onclick=()=>{$('msgbox').hidden=true;fn&&fn();};bb.appendChild(b);};
  if(mode==='ok')mk('确定',cb);else{mk('是[Y]',cb);mk('否[N]',null);}beep(icon==='?'?'key':'ok');$('msgbox').hidden=false;}
 $('mbX').onclick=()=>$('msgbox').hidden=true;
 const sName=id=>{const s=station(id);return s?s.name:'—';};
 const wLabel=id=>{const w=win(id);return w?sName(w.stationId)+' '+w.no:'—';};
-function section(s){document.querySelectorAll('.rail button').forEach(b=>b.classList.toggle('on',b.dataset.s===s));
+function repaint(){({ov:paintOv,stn:paintStn,win:paintWin,usr:paintUsr,trn:paintTrn,log:paintLog,set:paintSet})[cur]&&({ov:paintOv,stn:paintStn,win:paintWin,usr:paintUsr,trn:paintTrn,log:paintLog,set:paintSet})[cur]();}
+function section(s){cur=s;document.querySelectorAll('.rail button').forEach(b=>b.classList.toggle('on',b.dataset.s===s));
  ['ov','stn','win','usr','trn','design','log','set'].forEach(x=>$('s-'+x).hidden=x!==s);
- ({ov:paintOv,stn:paintStn,win:paintWin,usr:paintUsr,trn:paintTrn,log:paintLog,set:paintSet})[s]();
+ repaint();
  if(s==='design')ensureFonts().then(()=>{dzFonts();dzRender();});}
 document.querySelectorAll('.rail button').forEach(b=>b.onclick=()=>{section(b.dataset.s);beep('key');});
 function paintOv(){const today=ymd(new Date());let iss=0,amt=0,vd=0;
@@ -31,13 +33,13 @@ function paintOv(){const today=ymd(new Date());let iss=0,amt=0,vd=0;
  arrOf(DB.windows).flatMap(w=>setsOf(w.id).map(x=>Object.assign({w:wLabel(w.id)},x))).slice(0,20)
   .forEach(x=>s.insertAdjacentHTML('beforeend','<tr><td>'+esc(x.w)+'</td><td>'+x.date+'</td><td class="rn">'+x.start+'</td><td class="rn">'+x.end+'</td><td class="num">'+money(x.cash)+'</td><td class="num">'+money(x.non)+'</td><td class="num">'+money(x.total)+'</td><td>'+esc(x.clerk)+'</td></tr>'));}
 const srt=(a,k,d)=>a.slice().sort((x,y)=>{const p=x[k],q=y[k];return(typeof p==='number'?p-q:String(p).localeCompare(String(q),'zh'))*d;});
-function bindSort(sc,paint){document.querySelectorAll('#s-'+sc+' th[data-k]').forEach(th=>th.onclick=()=>{const k=th.dataset.k,s=SORT[sc];s.d=s.k===k?-s.d:1;s.k=k;paint();beep('key');});}
 const SORT={stn:{k:'name',d:1},win:{k:'no',d:1},usr:{k:'uidNo',d:1},trn:{k:'code',d:1}};
+function bindSort(sc,paint){document.querySelectorAll('#s-'+sc+' th[data-k]').forEach(th=>th.onclick=()=>{const k=th.dataset.k,s=SORT[sc];s.d=s.k===k?-s.d:1;s.k=k;paint();beep('key');});}
 function paintStn(){const q=($('stnQ').value||'').toLowerCase();let l=arrOf(DB.stations).filter(s=>!q||(s.name+s.code+s.pinyin+s.office).toLowerCase().includes(q));l=srt(l,SORT.stn.k,SORT.stn.d);
  const b=$('stnB');b.innerHTML='';l.forEach(s=>{const tr=document.createElement('tr');if(!s.on)tr.className='off';
   tr.innerHTML='<td>'+esc(s.name)+'</td><td>'+esc(s.code)+'</td><td>'+esc(s.pinyin)+'</td><td>'+esc(s.office)+'</td><td>'+arrOf(DB.windows).filter(w=>w.stationId===s.id).length+'</td><td><span class="pill '+(s.on?'on':'off')+'">'+(s.on?'启用':'停用')+'</span></td><td></td>';
   const td=tr.lastChild,e=document.createElement('button');e.textContent='编辑';e.onclick=()=>openDrawer('stn',s);
-  const t=document.createElement('button');t.textContent=s.on?'停用':'启用';t.onclick=()=>{setNode('stations/'+s.id+'/on',!s.on).then(()=>toast('车站 '+s.name+(s.on?' 已停用':' 已启用')));};
+  const t=document.createElement('button');t.textContent=s.on?'停用':'启用';t.onclick=()=>setNode('stations/'+s.id+'/on',!s.on).then(()=>toast('车站 '+s.name+' 状态已更新'));
   const d=document.createElement('button');d.className='dgr';d.textContent='删除';d.onclick=()=>{if(arrOf(DB.windows).some(w=>w.stationId===s.id)){beep('err');msg('i','请先删除该车站下的窗口。');return;}
    msg('?','删除车站 '+s.name+'?','yn',()=>removeNode('stations/'+s.id).then(()=>toast('已删除车站 '+s.name)));};
   td.append(e,t,d);b.appendChild(tr);});}
@@ -61,10 +63,16 @@ function paintUsr(){const q=($('usrQ').value||'').toLowerCase(),role=$('usrRole'
   t.onclick=()=>setNode('clerks/'+u.id+'/status',u.status==='approved'?'revoked':'approved').then(()=>toast('用户 '+u.uidNo+' 状态已更新'));
   const d=document.createElement('button');d.className='dgr';d.textContent='删除';d.onclick=()=>msg('?','删除用户 '+u.uidNo+'（含 Auth 帐户）?','yn',()=>delClerk(u));
   td.append(e,t,d);b.appendChild(tr);});}
-const SEL=new Set();
 function callFn(name,payload){return new Promise((res,rej)=>{
- try{const f=firebase.functions();const c=f.httpsCallable(name);c(payload).then(r=>res(r.data)).catch(rej);}
- catch(e){rej(e);}});}
+ try{const c=firebase.functions().httpsCallable(name);c(payload).then(r=>res(r.data)).catch(rej);}catch(e){rej(e);}});}
+function createClerk(rec){
+ return callFn('createClerk',{uidNo:rec.uidNo,name:rec.name,pw:rec.pw||'123456',role:rec.role,stationId:rec.stationId,winId:rec.winId,status:rec.status})
+ .catch(()=>{ /* 未部署 Functions：secondary app 建立 Auth，不破坏当前管理员登入 */
+  const sec=secApp('ops');
+  return sec.auth().createUserWithEmailAndPassword(rec.uidNo+'@trs.sim',rec.pw||'123456')
+   .then(cred=>setNode('clerks/'+cred.user.uid,{uidNo:rec.uidNo,name:rec.name,role:rec.role,stationId:rec.stationId,winId:rec.winId,status:rec.status||'approved',createdAt:Date.now()})
+    .then(()=>{callFn('updateClerkIndex',{uid:cred.user.uid}).catch(()=>{});return sec.auth().signOut().catch(()=>{});}));
+ });}
 function delClerk(u){callFn('deleteClerk',{uid:u.id}).then(()=>toast('已删除用户 '+u.uidNo))
  .catch(()=>removeNode('clerks/'+u.id).then(()=>toast('已删除档案（Auth 帐户需于 Console 删除或部署 Cloud Functions）')));}
 $('usrQ').oninput=paintUsr;$('usrRole').onchange=paintUsr;$('usrAdd').onclick=()=>openDrawer('usr',null);
@@ -104,9 +112,8 @@ const FORMS={
  win:[['stationId','车站','selectstn'],['no','窗口号','text'],['prefix','票卷前缀','text'],['cur','当前票号(数字)','number'],['rollStart','本班始票号(数字)','number'],['shift','班次','select:白班,夜班'],['dayEnd','白班结账时间','text'],['nightEnd','夜班结账时间','text'],['seat','默认席别','select:硬座,软座,硬卧,软卧,无座,二等座,一等座,商务'],['on','启用','check']],
  usr:[['uidNo','工号','text'],['name','姓名','text'],['pw','初始密码','text'],['role','角色','select:clerk,admin'],['stationId','车站','selectstn'],['winId','窗口','selectwin'],['status','状态','select:approved,pending,revoked']],
  trn:[['code','车次','text'],['type','类型','select:K,T,Z,G,D,C,P'],['from','发站','text'],['to','到站','text'],['dep','开点','text'],['arr','到点','text'],['base','硬座基价','number'],['delay','晚点(分)','number']]};
-let dwCtx=null;
-function fillWinSel(sel,sid,cur){sel.innerHTML='';arrOf(DB.windows).filter(w=>w.stationId===sid).forEach(w=>sel.insertAdjacentHTML('beforeend','<option value="'+w.id+'">'+w.no+'号</option>'));
- if(cur&&Array.prototype.some.call(sel.options,o=>o.value===cur))sel.value=cur;}
+function fillWinSel(sel,sid,curv){sel.innerHTML='';arrOf(DB.windows).filter(w=>w.stationId===sid).forEach(w=>sel.insertAdjacentHTML('beforeend','<option value="'+w.id+'">'+w.no+'号</option>'));
+ if(curv&&Array.prototype.some.call(sel.options,o=>o.value===curv))sel.value=curv;}
 function openDrawer(kind,obj){dwCtx={kind:kind,obj:obj,isNew:!obj};$('dwTitle').textContent=(obj?'编辑':'新增')+' · '+{stn:'车站',win:'窗口',usr:'用户',trn:'车次'}[kind];
  const f=$('dwForm');f.innerHTML='';
  FORMS[kind].forEach(([k,label,type])=>{const l=document.createElement('label');l.textContent=label;f.appendChild(l);let inp;
@@ -116,11 +123,12 @@ function openDrawer(kind,obj){dwCtx={kind:kind,obj:obj,isNew:!obj};$('dwTitle').
   else if(type==='check'){inp=document.createElement('input');inp.type='checkbox';}
   else{inp=document.createElement('input');inp.type=type==='number'?'number':'text';}
   inp.id='dw-'+k;
-  let v=obj?obj[k]:(type==='check'?true:(k==='stationId'?arrOf(DB.stations)[0].id:(k==='base'?50:(k==='delay'?0:(k==='status'?'pending':'')))));
+  let v=obj?obj[k]:(type==='check'?true:(k==='stationId'?(arrOf(DB.stations)[0]||{}).id:(k==='base'?50:(k==='delay'?0:(k==='status'?'pending':'')))));
   if(kind==='trn'&&k==='base'&&obj)v=obj.seats&&obj.seats['硬座']?obj.seats['硬座'].price:50;
+  if(kind==='usr'&&k==='pw')v='';
   if(type==='check')inp.checked=!!v;else inp.value=v==null?'':v;
   f.appendChild(inp);
-  if(type==='selectwin')fillWinSel(inp,obj?obj.stationId:($('dw-stationId')?$('dw-stationId').value:arrOf(DB.stations)[0].id),obj?obj.winId:'');
+  if(type==='selectwin')fillWinSel(inp,obj?obj.stationId:($('dw-stationId')?$('dw-stationId').value:(arrOf(DB.stations)[0]||{}).id),obj?obj.winId:'');
   if(type==='selectstn'&&kind==='usr')inp.onchange=()=>fillWinSel($('dw-winId'),inp.value,'');});
  $('drawer').classList.add('on');}
 function closeDrawer(){$('drawer').classList.remove('on');dwCtx=null;}
@@ -132,15 +140,14 @@ $('dwSave').onclick=()=>{if(!dwCtx)return;const kind=dwCtx.kind,obj=dwCtx.obj,is
   rec[k]=v;}
  if(kind==='stn'){if(isNew)rec.id='s'+Date.now();setNode('stations/'+rec.id,rec).then(()=>{closeDrawer();toast('已保存车站');audit('车站',rec.name);});return;}
  if(kind==='win'){rec.no=String(rec.no).padStart(3,'0');const nid=rec.stationId+'-'+rec.no;rec.id=nid;
-  if(isNew&&!DB.windows[nid]){rec.issued=undefined;rec.hb=0;}
+  if(isNew)rec.hb=0;
   setNode('windows/'+nid,rec).then(()=>{closeDrawer();toast('已保存窗口');audit('窗口',nid);});return;}
  if(kind==='usr'){
-  if(isNew){callFn('createClerk',{uidNo:rec.uidNo,name:rec.name,pw:rec.pw||'123456',role:rec.role,stationId:rec.stationId,winId:rec.winId,status:rec.status})
-   .then(()=>{closeDrawer();toast('已创建用户 '+rec.uidNo);audit('新增用户',rec.uidNo);})
-   .catch(e=>{beep('err');toast('创建失败：'+(e.message||'请部署 Cloud Functions'));});return;}
+  if(isNew){createClerk(rec).then(()=>{closeDrawer();toast('已创建用户 '+rec.uidNo);audit('新增用户',rec.uidNo);})
+   .catch(e=>{beep('err');toast('创建失败：'+(e.message||e.code||'未知'));});return;}
   const patch={uidNo:rec.uidNo,name:rec.name,role:rec.role,stationId:rec.stationId,winId:rec.winId,status:rec.status};
   const p=[setNode('clerks/'+rec.id,patch)];
-  if(rec.pw)p.push(callFn('resetClerkPw',{uid:rec.id,pw:rec.pw}).catch(()=>null));
+  if(rec.pw)p.push(callFn('resetClerkPw',{uid:rec.id,pw:rec.pw}).catch(()=>{toast('重设密码需部署 Cloud Functions');}));
   Promise.all(p).then(()=>{closeDrawer();toast('已保存用户');audit('编辑用户',rec.uidNo);});return;}
  if(kind==='trn'){const base=rec.base;delete rec.base;
   const cls=(rec.type==='G'||rec.type==='D')?['二等座','一等座','商务']:['硬座','软座','硬卧','软卧','无座'];
@@ -149,12 +156,12 @@ $('dwSave').onclick=()=>{if(!dwCtx)return;const kind=dwCtx.kind,obj=dwCtx.obj,is
   setNode('trains/'+rec.code,rec).then(()=>{closeDrawer();toast('已保存车次');audit('车次',rec.code);});return;}};
 /* 设计器 */
 const DZ={sel:null,zoom:1.4,sample:0,drag:null,grid:true};
-function dzSampleTicket(){const w=arrOf(DB.windows)[0]||{prefix:'A',cur:1,stationId:arrOf(DB.stations)[0].id};
+function dzSampleTicket(){const w=arrOf(DB.windows)[0]||{prefix:'A',cur:1,stationId:(arrOf(DB.stations)[0]||{}).id};
  const t=arrOf(DB.trains)[DZ.sample]||arrOf(DB.trains)[0]||{code:'?',from:'?',to:'?',dep:'00:00',seats:{}};
  const keys=Object.keys(t.seats||{});const d=ymd(new Date());
  return{no:tno(w.prefix,w.cur),train:t.code,from:t.from,to:t.to,date:d.slice(4,6)+'/'+d.slice(6,8),dep:t.dep,cls:keys[0]||'硬座',price:keys[0]?t.seats[keys[0]].price:0,kind:'全',reason:'签'};}
 function dzRender(){const p=$('dzPaper');p.innerHTML='';p.style.transform='scale('+DZ.zoom+')';
- const w=arrOf(DB.windows)[0]||{prefix:'A',cur:1,stationId:arrOf(DB.stations)[0].id};
+ const w=arrOf(DB.windows)[0]||{prefix:'A',cur:1,stationId:(arrOf(DB.stations)[0]||{}).id};
  const node=ticketNode(w,dzSampleTicket(),true);if(DZ.grid)node.classList.add('grid');p.appendChild(node);
  p.style.width=DB.design.w+'mm';p.style.height=DB.design.h+'mm';$('dzStage').style.minHeight=Math.max(430,DB.design.h*MM*DZ.zoom+60)+'px';
  node.querySelectorAll('.tel').forEach(el=>{if(el.dataset.id===DZ.sel)el.classList.add('on');
@@ -179,7 +186,7 @@ function dzSyncProps(){const e=(DB.design.els||[]).find(x=>x.id===DZ.sel),dis=!e
  $('pType').value=e.type;$('pBind').value=e.bind||'station';$('pText').value=e.text||'';$('pFont').value=e.font||'default';
  $('pSize').value=e.size;$('pColor').value=e.color;$('pAlign').value=e.align||'left';$('pX').value=e.x;$('pY').value=e.y;$('pW').value=e.w;
  $('pBold').classList.toggle('on',!!e.bold);$('pItal').classList.toggle('on',!!e.ital);}
-function dzFonts(){const s=$('pFont'),cur=s.value;s.innerHTML='';fontList().forEach(f=>s.insertAdjacentHTML('beforeend','<option value="'+esc(f)+'">'+esc(fontLabel(f))+'</option>'));if(cur)s.value=cur;}
+function dzFonts(){const s=$('pFont'),curv=s.value;s.innerHTML='';fontList().forEach(f=>s.insertAdjacentHTML('beforeend','<option value="'+esc(f)+'">'+esc(fontLabel(f))+'</option>'));if(curv)s.value=curv;}
 function dzProp(fn){const e=(DB.design.els||[]).find(x=>x.id===DZ.sel);if(!e)return;fn(e);setNode('design',DB.design);dzRender();}
 function initDesigner(){dzFonts();$('dzSample').innerHTML='';arrOf(DB.trains).forEach((t,i)=>$('dzSample').insertAdjacentHTML('beforeend','<option value="'+i+'">'+esc(t.code)+'</option>'));
  $('dzPaperSel').value=DB.design.w+'x'+DB.design.h;
@@ -214,7 +221,7 @@ $('adPortal').onclick=()=>location.href='index.html';$('adCounter').onclick=()=>
 $('snd').onclick=()=>setMuted(!muted);setMuted(muted);
 document.addEventListener('keydown',e=>{if(!$('msgbox').hidden){if(e.key==='Enter'||e.key.toLowerCase()==='y')$('mbBtns').firstChild.click();
  if(mbMode==='yn'&&e.key.toLowerCase()==='n')$('mbBtns').lastChild.click();if(mbMode==='ok'&&e.key==='Escape')$('mbX').click();}});
-setInterval(()=>{const d=new Date();$('clock').textContent=ymd(d)+' '+hm(d)+':'+pad(d.getSeconds(),2);if(!$('s-ov').hidden)paintOv();},5000);
+setInterval(()=>{const d=new Date();$('clock').textContent=ymd(d)+' '+hm(d)+':'+pad(d.getSeconds(),2);if(cur==='ov')paintOv();},5000);
 $('adTitle').textContent=(DB.settings.systemName||'售票系统模拟')+' · 管理台';
 kbInit();initDesigner();
 section(location.hash==='#design'?'design':'ov');
