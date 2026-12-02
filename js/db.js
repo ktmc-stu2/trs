@@ -1,4 +1,4 @@
-/* RTDB 镜像 + 写入助手 + 共享 UI（声音/toast/输入守卫/票面/本地打印） */
+/* RTDB 镜像 + 写入助手 + 共享 UI（声音/toast/输入守卫/票面/本地打印/种子） */
 const MM=96/25.4;
 const $=id=>document.getElementById(id);
 const pad=(n,l=6)=>String(n).padStart(l,'0');
@@ -12,29 +12,34 @@ const hash=s=>{let v=7;for(const c of String(s))v=(v*31+c.charCodeAt(0))>>>0;ret
 const MULT={硬座:1,软座:1.6,硬卧:1.8,软卧:2.6,无座:1,二等座:1,一等座:1.6,商务:3};
 const DB=window.DB={settings:{},stations:{},windows:{},trains:{},clerks:{},design:{w:80,h:55,els:[]},fonts:{},issued:{},voids:{},sets:{}};
 const R=p=>firebase.database().ref('trs/'+p);
-function mirror(path,apply){return R(path).on('value',s=>apply(s.val()));}
+function secApp(name){try{return firebase.app(name);}catch(e){return firebase.initializeApp(window.FIREBASE_CONFIG,name);}}
+function applyPath(p,v){
+ if(p==='settings')DB.settings=v||{};
+ else if(p==='stations')DB.stations=v||{};
+ else if(p==='windows')DB.windows=v||{};
+ else if(p==='trains')DB.trains=v||{};
+ else if(p==='design')DB.design=v||{w:80,h:55,els:[]};
+ else if(p==='fonts')DB.fonts=v||{};
+ else if(p==='clerks')DB.clerks=v||{};
+ else if(p.indexOf('clerks/')===0){DB.clerks={};if(v)DB.clerks[p.slice(7)]=v;}
+ else if(p==='issued')DB.issued=v||{};
+ else if(p==='voids')DB.voids=v||{};
+ else if(p==='sets')DB.sets=v||{};
+ else if(p.indexOf('issued/')===0){DB.issued[p.slice(7)]=v||{};}
+ else if(p.indexOf('voids/')===0){DB.voids[p.slice(6)]=v||{};}
+ else if(p.indexOf('sets/')===0){DB.sets[p.slice(5)]=v||{};}
+ if(window.onMirror)try{window.onMirror();}catch(e){}
+}
 function startMirror(role,winId,uid,done){
-  let n=0;const need=role==='admin'?9:8;
-  const tick=()=>{n++;if(n>=need&&done){done();done=null;}};
-  R('settings').on('value',s=>{DB.settings=s.val()||{};tick();});
-  R('stations').on('value',s=>{DB.stations=s.val()||{};tick();});
-  R('windows').on('value',s=>{DB.windows=s.val()||{};tick();});
-  R('trains').on('value',s=>{DB.trains=s.val()||{};tick();});
-  R('design').on('value',s=>{DB.design=s.val()||{w:80,h:55,els:[]};tick();});
-  R('fonts').on('value',s=>{DB.fonts=s.val()||{};tick();});
-  if(winId){
-    R('issued/'+winId).on('value',s=>{DB.issued[winId]=s.val()||{};tick();});
-    R('voids/'+winId).on('value',s=>{DB.voids[winId]=s.val()||{};tick();});
-    R('sets/'+winId).on('value',s=>{DB.sets[winId]=s.val()||{};tick();});
-  }else tick();
-  if(role==='admin'){
-    R('clerks').on('value',s=>{DB.clerks=s.val()||{};tick();});
-    R('issued').on('value',s=>{DB.issued=s.val()||{};});
-    R('voids').on('value',s=>{DB.voids=s.val()||{};});
-    R('sets').on('value',s=>{DB.sets=s.val()||{};});
-  }else{
-    R('clerks/'+uid).on('value',s=>{DB.clerks={};if(s.val())DB.clerks[uid]=s.val();tick();});
-  }
+ const paths=['settings','stations','windows','trains','design','fonts'];
+ if(winId)paths.push('issued/'+winId,'voids/'+winId,'sets/'+winId);
+ if(role==='admin')paths.push('clerks','issued','voids','sets');
+ else if(uid)paths.push('clerks/'+uid);
+ Promise.all(paths.map(p=>R(p).once('value'))).then(snaps=>{
+  snaps.forEach((s,i)=>applyPath(paths[i],s.val()));
+  paths.forEach(p=>R(p).on('value',s=>applyPath(p,s.val())));
+  done&&done(null);
+ }).catch(e=>{done&&done(e);});
 }
 /* 写入 */
 const wSet=w=>{const c=Object.assign({},w);delete c.issued;delete c.voids;delete c.sets;return R('windows/'+w.id).set(c);};
@@ -44,12 +49,12 @@ const pushSet=(wid,s)=>R('sets/'+wid).push(s);
 const setNode=(p,v)=>R(p).set(v);
 const removeNode=p=>R(p).remove();
 function allocNumbers(wid,n){return new Promise((res,rej)=>{
-  R('windows/'+wid+'/cur').transaction(c=>(typeof c==='number'?c:0)+n,(err,ok,snap)=>{
-    if(err||!ok)return rej(err||new Error('TX_ABORTED'));
-    res(snap.val()-n);
-  },false);});}
+ R('windows/'+wid+'/cur').transaction(c=>(typeof c==='number'?c:0)+n,(err,ok,snap)=>{
+  if(err||!ok)return rej(err||new Error('TX_ABORTED'));
+  res(snap.val()-n);
+ },false);});}
 function audit(act,detail){if(!AU.user)return;
-  R('audit').push({ts:Date.now(),uid:AU.user.uid,uidNo:AU.uidNo||'',name:(AU.profile&&AU.profile.name)||'',act:act,detail:detail||''});}
+ R('audit').push({ts:Date.now(),uid:AU.user.uid,uidNo:AU.uidNo||'',name:(AU.profile&&AU.profile.name)||'',act:act,detail:detail||''});}
 const arrOf=o=>Object.keys(o||{}).map(k=>Object.assign({id:k},o[k]));
 const issuedOf=wid=>arrOf(DB.issued[wid]).sort((a,b)=>(a.ts||0)-(b.ts||0));
 const voidsOf=wid=>arrOf(DB.voids[wid]).sort((a,b)=>(a.ts||0)-(b.ts||0));
@@ -57,14 +62,14 @@ const setsOf=wid=>arrOf(DB.sets[wid]).sort((a,b)=>(b.ts||0)-(a.ts||0));
 const station=id=>DB.stations[id];
 const win=id=>DB.windows[id];
 const user=uid=>DB.clerks[uid];
-const stName=w=>{const s=station(w.stationId);return s?s.name+'站':'未知站';};
-const train=code=>{for(const k in DB.trains)if(k===String(code||'').trim().toUpperCase())return DB.trains[k];return null;};
+const stName=w=>{const s=station(w&&w.stationId);return s?s.name+'站':'未知站';};
+const train=code=>{const k=String(code||'').trim().toUpperCase();return DB.trains[k]||null;};
 function priceFor(tr,cls,kind){const keys=Object.keys(tr.seats||{});if(!keys.length)return 0;
-  const s=tr.seats[cls]||tr.seats[keys[0]];const base=s.price;
-  if(kind==='免')return 0;
-  if(kind==='孩')return r5(base*.5);
-  if(kind==='学')return r5((tr.type==='G'||tr.type==='D')?base*.75:((tr.seats['硬座']||s).price)*.5);
-  return base;}
+ const s=tr.seats[cls]||tr.seats[keys[0]];const base=s.price;
+ if(kind==='免')return 0;
+ if(kind==='孩')return r5(base*.5);
+ if(kind==='学')return r5((tr.type==='G'||tr.type==='D')?base*.75:((tr.seats['硬座']||s).price)*.5);
+ return base;}
 /* 声音 */
 let AC=null,muted=false;
 try{muted=localStorage.getItem('trs.mute')==='1';}catch(e){}
