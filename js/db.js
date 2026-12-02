@@ -1,4 +1,4 @@
-/* RTDB 镜像 + 写入助手 + 本机绑定 + 全国车站表解析 + 共享 UI + 样式自愈 v7 */
+/* RTDB 镜像 + 写入助手 + 本机绑定(keeper 自愈) + 全国车站表 + 共享 UI + 样式自愈 v8 */
 const MM=96/25.4;
 const $=id=>document.getElementById(id);
 const pad=(n,l=6)=>String(n).padStart(l,'0');
@@ -10,7 +10,7 @@ const hm=d=>pad(d.getHours(),2)+':'+pad(d.getMinutes(),2);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const hash=s=>{let v=7;for(const c of String(s))v=(v*31+c.charCodeAt(0))>>>0;return v;};
 const MULT={硬座:1,软座:1.6,硬卧:1.8,软卧:2.6,无座:1,二等座:1,一等座:1.6,商务:3};
-/* ============ 样式自愈 ============ */
+/* 样式自愈 */
 const RS=window.retroStatus={mode:'pending',src:'',rules:0,stage:''};
 function probeCore(){const p=document.createElement('i');p.style.cssText='position:absolute;left:-9999px;top:0;';
  (document.body||document.documentElement).appendChild(p);const cs=getComputedStyle(p);
@@ -18,18 +18,13 @@ function probeCore(){const p=document.createElement('i');p.style.cssText='positi
 function injectStyle(css,src){const st=document.createElement('style');st.id='retroInjected';st.setAttribute('data-src',src);st.textContent=css;document.head.appendChild(st);return st;}
 function sheetRules(st){try{return st.sheet?st.sheet.cssRules.length:0;}catch(e){return -1;}}
 function banner(kind){const MSG={truncated:'内嵌样式不完整：js/retro-css.js 可能被截断，请重新完整复制。',
- parse:'样式已注入但解析异常：请确认 js/retro-css.js 未被编辑器改码。',
+ parse:'样式已注入但解析异常：请确认 js/retro-css.js 未被改码。',
  missing:'css/retro.css 与 js/retro-css.js 皆无法载入：请确认已部署。',
  unknown:'样式注入后探针仍失败：请硬刷新（Ctrl+Shift+R）。'};
  let b=$('cssFail');if(!b){b=document.createElement('div');b.id='cssFail';
-  b.style.cssText='position:fixed;left:0;right:0;top:0;background:#a03030;color:#fff;padding:8px 14px;font:14px Arial,"SimSun",sans-serif;z-index:999;display:flex;gap:10px;align-items:center;flex-wrap:wrap';
+  b.style.cssText='position:fixed;left:0;right:0;top:0;background:#a03030;color:#fff;padding:8px 14px;font:14px Arial,"SimSun",sans-serif;z-index:999';
   document.body.appendChild(b);}
- b.style.display='flex';b.innerHTML='';
- const t=document.createElement('span');t.textContent=MSG[kind]||MSG.unknown;
- const r=document.createElement('button');r.textContent='重试';r.style.cssText='padding:1px 10px;font-size:12px';r.onclick=()=>location.reload();
- const d=document.createElement('button');d.textContent='诊断';d.style.cssText='padding:1px 10px;font-size:12px';
- d.onclick=()=>trsDiag().then(x=>alert(x.map(y=>y.path+' → '+y.state).join('\n')));
- b.append(t,r,d);}
+ b.style.display='block';b.textContent=MSG[kind]||MSG.unknown;}
 function useString(css,src,expectSentinel){RS.src=src;const st=injectStyle(css,src);RS.rules=sheetRules(st);
  if(expectSentinel&&css.indexOf(window.RETRO_SENTINEL||'__RETRO_END_v4__')<0){RS.mode='failed:truncated';banner('truncated');return;}
  if(probeCore()){RS.mode='injected';console.warn('[retro] css/retro.css 未生效，已自 '+src+' 注入（'+RS.rules+' 规则）。');return;}
@@ -43,7 +38,7 @@ function ensureRetroCSS(){RS.stage='probe0';
  if(window.RETRO_CSS){useString(window.RETRO_CSS,'window.RETRO_CSS',true);return;}
  loadScript('js/retro-css.js',()=>{if(window.RETRO_CSS)useString(window.RETRO_CSS,'js/retro-css.js',true);else fetchCSS();},fetchCSS);}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',ensureRetroCSS);else ensureRetroCSS();
-/* ============ 全国车站表（js/station_name.js，12306 格式） ============ */
+/* 全国车站表 */
 let ALL_STATIONS=[];
 function parseStationNames(){const out=[];const raw=window.station_names;if(typeof raw!=='string')return out;
  raw.split('@').forEach(seg=>{if(!seg)return;const f=seg.split('|');if(f.length<3)return;
@@ -64,10 +59,9 @@ function stationSearch(q,limit){ensureStationData();const s=String(q||'').trim()
  for(const k in DB.trains)(DB.trains[k].stops||[]).forEach(sp=>push(sp.st,'',''));
  ALL_STATIONS.forEach(a=>push(a.name,a.code,a.py||a.fpy));
  if(!s)return base.slice(0,limit);
- const hit=base.filter(x=>(x.name.toLowerCase().indexOf(s)>=0)||(x.code&&x.code.toLowerCase()===s)||(x.py&&x.py.indexOf(s)>=0));
- return hit.slice(0,limit);}
+ return base.filter(x=>(x.name.toLowerCase().indexOf(s)>=0)||(x.code&&x.code.toLowerCase()===s)||(x.py&&x.py.indexOf(s)>=0)).slice(0,limit);}
 window.ensureStationData=ensureStationData;window.stationSearch=stationSearch;
-/* ============ RTDB ============ */
+/* RTDB */
 const DB=window.DB={settings:{},stations:{},windows:{},trains:{},clerks:{},design:{w:80,h:55,els:[]},fonts:{},issued:{},voids:{},sets:{}};
 const DBERR=window.DBERR={};
 const R=p=>firebase.database().ref('trs/'+p);
@@ -77,18 +71,28 @@ const DEVKEY='trs.device';
 function getDevice(){try{return JSON.parse(localStorage.getItem(DEVKEY))||null;}catch(e){return null;}}
 function setDevice(d){try{localStorage.setItem(DEVKEY,JSON.stringify(d));}catch(e){}}
 function clearDevice(){try{localStorage.removeItem(DEVKEY);}catch(e){}}
+let bindToastDone=false,keeperTimer=null;
 function syncDeviceProfile(){const d=getDevice();if(!d||!window.AU||!AU.user)return Promise.resolve();
  const p={};const cur=AU.profile||{};
  if(cur.winId!==d.winId)p.winId=d.winId;
  if(cur.stationId!==d.stationId)p.stationId=d.stationId;
  if(!Object.keys(p).length)return Promise.resolve();
- return R('clerks/'+AU.user.uid).update(p).catch(()=>{});}
+ return R('clerks/'+AU.user.uid).update(p)
+  .then(()=>{delete DBERR['profile.winId'];paintDbErr();})
+  .catch(e=>{const c=(e&&e.code)||'PERMISSION_DENIED';DBERR['profile.winId']=c;paintDbErr();
+   if(!bindToastDone){bindToastDone=true;beep('err');
+    toast('本机绑定写入被拒（'+c+'）：规则需含 clerks/{uid}/winId 本人可写；已自动每4秒重试，请重新发布 database.rules.json');}});}
+function startBindingKeeper(winId){if(!winId||keeperTimer)return;
+ let tries=0;
+ keeperTimer=setInterval(()=>{
+  const cur=AU&&AU.profile?AU.profile.winId:null;
+  if(cur===winId){clearInterval(keeperTimer);keeperTimer=null;delete DBERR['profile.winId'];paintDbErr();
+   if(bindToastDone){toast('本机绑定已同步，窗口权限恢复。');bindToastDone=false;}return;}
+  if(tries++>60){clearInterval(keeperTimer);keeperTimer=null;return;}
+  syncDeviceProfile();},4000);}
 function deviceLabel(){const d=getDevice();if(!d)return '未绑定';
  const w=DB.windows[d.winId],s=DB.stations[d.stationId];
  return (s?s.name:'?')+'站 '+(w?w.no:'?')+'号窗口';}
-function writeFail(label,e){const c=(e&&e.code)||String((e&&e.message)||e);beep('err');DBERR[label]=c;paintDbErr();
- toast(label+' 失败：'+c+'（Console 执行 trsDiag() 可诊断）');}
-window.writeFail=writeFail;
 function applyPath(p,v){
  if(p==='settings')DB.settings=v||{};
  else if(p==='stations')DB.stations=v||{};
@@ -111,9 +115,8 @@ function startMirror(role,winId,uid,done){
  if(winId)paths.push('issued/'+winId,'voids/'+winId,'sets/'+winId);
  if(role==='admin')paths.push('clerks','issued','voids','sets');
  else if(uid)paths.push('clerks/'+uid);
- const go=()=>attachAll(paths,role,done);
- if(winId&&window.AU&&AU.user){Promise.resolve(syncDeviceProfile()).then(go,go);}else go();
-}
+ const go=()=>{if(winId&&window.AU&&AU.user){Promise.resolve(syncDeviceProfile()).then(()=>{startBindingKeeper(winId);attachAll(paths,role,done);},()=>{startBindingKeeper(winId);attachAll(paths,role,done);});}else attachAll(paths,role,done);};
+ go();}
 function attachAll(paths,role,done){
  let pending=paths.length,finished=false;
  const finish=()=>{if(finished)return;finished=true;paintDbErr();
@@ -123,8 +126,8 @@ function attachAll(paths,role,done){
   const onVal=s=>{delete DBERR[p];applyPath(p,s.val());
    if(first){first=false;if(pending>0&&--pending===0)finish();}paintDbErr();};
   const onErr=e=>{DBERR[p]=(e&&e.code)||'PERMISSION_DENIED';
-   if(tries.n<3){tries.n++;setTimeout(()=>{try{R(p).off(onVal,onErr);}catch(_){}
-    try{R(p).on('value',onVal,onErr);}catch(_){}},1200*tries.n);}
+   if(tries.n<4){tries.n++;setTimeout(()=>{try{R(p).off(onVal,onErr);}catch(_){}
+    try{R(p).on('value',onVal,onErr);}catch(_){}},1500*tries.n);}
    if(first){first=false;if(pending>0&&--pending===0)finish();}
    paintDbErr();};
   R(p).on('value',onVal,onErr);});
@@ -137,7 +140,7 @@ function reconcilePublicIndex(){
   Object.keys(clerks).forEach(uid=>{const c=clerks[uid];if(!c||!c.uidNo)return;
    const w=wins[c.winId]||null;const st=w?(sts[w.stationId]||null):null;
    const want={name:c.name||'',role:c.role||'clerk',label:c.status==='approved'?'启用':(c.status||'pending'),
-    station:st?st.name:'',win:w?w.no:'',office:st?st.office:''};
+    bureau:(st&&st.bureau)||'',station:st?st.name:'',win:w?w.no:'',office:st?st.office:''};
    const old=cur[c.uidNo]||{};
    if(w&&!old.next)want.next=tno(w.prefix,w.cur);
    const same=Object.keys(want).every(k=>old[k]===want[k]);
@@ -170,6 +173,7 @@ async function trsDiag(){
  out.push({path:'stations_db',state:ALL_STATIONS.length+' 全国站'});
  out.push({path:'dberr',state:Object.keys(DBERR).join(',')||'无'});
  await probe('diag/'+uid+'/probe',{ts:Date.now()});
+ await probe('clerks/'+uid+'/winId', (AU.profile&&AU.profile.winId)||getDevice()&&getDevice().winId||'');
  if(AU.role==='admin'){await probe('settings/__probe',{v:1});await probe('stations/__probe',{id:'__probe',name:'探测',on:true});}
  const d=getDevice();if(d&&d.winId)await probe('windows/'+d.winId+'/__probe',1);
  console.table(out);return out;
@@ -204,7 +208,6 @@ function priceFor(tr,cls,kind){const keys=Object.keys(tr.seats||{});if(!keys.len
  if(kind==='孩')return r5(base*.5);
  if(kind==='学')return r5((tr.type==='G'||tr.type==='D')?base*.75:((tr.seats['硬座']||s).price)*.5);
  return base;}
-/* 声音 */
 let AC=null,muted=false;
 try{muted=localStorage.getItem('trs.mute')==='1';}catch(e){}
 function beep(k){if(muted)return;try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume();
@@ -219,7 +222,6 @@ function toast(msg,undo){let t=$('toast');if(!t){t=document.createElement('div')
  t.innerHTML='';t.appendChild(document.createTextNode(msg));
  if(undo){const b=document.createElement('button');b.textContent='撤销';b.onclick=()=>{undo();t.classList.remove('on');};t.appendChild(b);}
  t.classList.add('on');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('on'),6000);}
-/* 字体 */
 const FONT_STACK='Arial,"SimSun","宋体","NSimSun",sans-serif';
 async function ensureFonts(){for(const k in DB.fonts){const f=DB.fonts[k];try{
  if(document.fonts.check('12px "'+f.name+'"'))continue;
@@ -227,7 +229,6 @@ async function ensureFonts(){for(const k in DB.fonts){const f=DB.fonts[k];try{
 const fontList=()=>['default','Arial','SimSun','SimHei','KaiTi','Microsoft JhengHei'].concat(Object.keys(DB.fonts).map(k=>DB.fonts[k].name));
 const fontLabel=f=>f==='default'?'Arial + 宋体 (默认)':f;
 const fontCSS=f=>(!f||f==='default')?FONT_STACK:'"'+f+'",'+FONT_STACK;
-/* 证件 */
 const ID_TYPES=['居民身份证','护照','港澳通行证','台胞证','军官证'];
 function parseID(type,no){no=String(no||'').trim().toUpperCase();
  if(type==='居民身份证'){if(!/^\d{17}[\dX]$/.test(no))return{ok:false,msg:'身份证号须为18位'};
@@ -237,7 +238,6 @@ function parseID(type,no){no=String(no||'').trim().toUpperCase();
  return{ok:true,age:age,nation:'中国',kind:age<14?'孩':(age<24?'学':'成'),sex:(+no[16]%2)?'男':'女'};}
  if(!no||no.length<5)return{ok:false,msg:'证件号过短'};
  return{ok:true,age:null,nation:type==='护照'?'':'中国',kind:'成',sex:''};}
-/* 票面 */
 const ticketData=(w,t)=>({station:stName(w),no:t.no,train:t.train+'次',from:t.from,to:t.to,date:t.date,dep:t.dep,cls:t.cls,price:money(t.price),kind:t.kind||'全',reason:t.reason||''});
 function barSVG(s,wmm,hmm){const w=wmm*MM;let x=0,rects='',v=hash(s);
  while(x<w-1){const bw=1+(v%3);v=(v*1103515245+12345)>>>0;if(v%2)rects+='<rect x="'+(x/MM)+'mm" y="0" width="'+(bw/MM)+'mm" height="'+hmm+'mm" fill="#000"/>';x+=bw+1;}
@@ -253,7 +253,6 @@ function ticketNode(w,t,editableTicket){const d=DB.design,n=document.createEleme
  return n;}
 function localPrint(w,tickets){const pa=$('printArea');if(!pa)return;pa.innerHTML='';tickets.forEach(t=>pa.appendChild(ticketNode(w,t,false)));
  beep('print');setTimeout(()=>window.print(),60);}
-/* 输入守卫 */
 const KB_TEXT=new Set(['text','password','number','search','tel','email','url','date','datetime-local','month','week','time','']);
 let kbComposing=false;
 function kbEditable(el){if(!el||el===document.body||el===document.documentElement)return false;
@@ -278,7 +277,6 @@ document.addEventListener('keydown',e=>{
 function kbPaint(){const c=$('kbState');if(!c)return;
  const busy=isTyping({target:document.activeElement});
  c.textContent=busy?'輸入中 · 快捷鍵暫停':'快捷鍵 就緒';
- c.title=busy?'正在输入：字母/数字快捷键已暂停（Enter / Esc / 方向键 / F1-F5 仍有效）':'快捷键已就绪';
  c.classList.toggle('busy',busy);}
 function kbInit(){const bar=document.querySelector('.menubar');if(!bar||$('kbState'))return;
  const chip=document.createElement('span');chip.id='kbState';chip.className='kbchip';
@@ -288,14 +286,13 @@ function kbInit(){const bar=document.querySelector('.menubar');if(!bar||$('kbSta
  document.addEventListener('keyup',kbPaint);
  document.addEventListener('mouseup',()=>setTimeout(kbPaint,0));
  kbPaint();}
-/* 种子 */
 function seedData(){const T=(code,type,from,to,dep,arr,base,cls,stops,delay)=>{const seats={};cls.forEach(c=>seats[c]={price:r5(base*MULT[c]),left:hash(code+c)%180});
   return{code:code,type:type,from:from,to:to,dep:dep,arr:arr,delay:delay||0,seats:seats,stops:stops};};
  return{
   settings:{systemName:'售票系统模拟',fault:.12,respMin:150,respMax:250,presale:10,warnMin:30,announce:'交班前请完成结账，否则下一班无法开班。'},
-  stations:{s1:{id:'s1',name:'西安',code:'XAY',pinyin:'XA',office:'3947301',on:true},
-   s2:{id:'s2',name:'北京西',code:'BXP',pinyin:'BJX',office:'1000101',on:true},
-   s3:{id:'s3',name:'南京',code:'NJH',pinyin:'NJ',office:'3054101',on:true}},
+  stations:{s1:{id:'s1',name:'西安',code:'XAY',pinyin:'XA',bureau:'西局',office:'3947301',on:true},
+   s2:{id:'s2',name:'北京西',code:'BXP',pinyin:'BJX',bureau:'京局',office:'1000101',on:true},
+   s3:{id:'s3',name:'南京',code:'NJH',pinyin:'NJ',bureau:'上局',office:'3054101',on:true}},
   windows:{'s1-001':{id:'s1-001',no:'001',stationId:'s1',prefix:'A',cur:21906,rollStart:21906,shift:'白班',dayEnd:'16:00',nightEnd:'00:00',seat:'硬座',on:true,hb:0},
    's1-006':{id:'s1-006',no:'006',stationId:'s1',prefix:'A',cur:13823,rollStart:13808,shift:'白班',dayEnd:'16:00',nightEnd:'00:00',seat:'硬卧',on:true,hb:0},
    's2-002':{id:'s2-002',no:'002',stationId:'s2',prefix:'B',cur:30112,rollStart:30112,shift:'白班',dayEnd:'16:00',nightEnd:'00:00',seat:'硬座',on:true,hb:0}},
