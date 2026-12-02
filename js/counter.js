@@ -1,4 +1,4 @@
-/* 售票终端 v7 · 班次确认改为乐观更新+失败报错 · 车站查询接入全国车站表 */
+/* 售票终端 v8 · 菜单全量还原（含组合键）· 未提供功能=暂不支持 · 格线=每票一行 */
 AU.require('clerk',(err,st)=>{if(err){location.href='index.html#'+err;return;}preBoot(st);});
 function preBoot(ST0){
  Promise.all([R('stations').once('value'),R('windows').once('value')]).then(snaps=>{
@@ -9,41 +9,30 @@ function preBoot(ST0){
  }).catch(e=>{alert('读取站点失败：'+(e&&e.code||e));location.href='index.html';});
 }
 function openBind(ST0,note){
- const dlg=document.createElement('div');dlg.className='dlg narrow';dlg.id='dlgBind';
- dlg.innerHTML='<div class="dtitle">本站绑定（本机设定）</div><div class="dbody center">'
-  +'<div class="warnP">'+esc(note)+'</div>'
-  +'<fieldset style="text-align:left"><legend>车站 / 窗口</legend>'
-  +'<div class="frm"><label>车站</label><select id="bdSt"></select>'
-  +'<label>窗口</label><select id="bdWin"></select>'
-  +'<div class="note">绑定保存在此电脑浏览器；售票终端以此决定车站、窗口与票卷，与登入工号无关。管理台「系统设置」亦可更改。</div></div></fieldset>'
+ const dlg=document.createElement('div');dlg.className='dlg narrow';
+ dlg.innerHTML='<div class="dtitle">本站绑定（本机设定）</div><div class="dbody center"><div class="warnP">'+esc(note)+'</div>'
+  +'<fieldset style="text-align:left"><legend>车站 / 窗口</legend><div class="frm"><label>车站</label><select id="bdSt"></select><label>窗口</label><select id="bdWin"></select></div></fieldset>'
   +'<div class="btns"><button class="pri" id="bdOk">确定绑定[Q]</button><button id="bdOut">返回登录</button></div></div>';
  document.body.appendChild(dlg);
  const stSel=dlg.querySelector('#bdSt'),winSel=dlg.querySelector('#bdWin');
- const fillSt=()=>{stSel.innerHTML='';arrOf(DB.stations).filter(s=>s.on).forEach(s=>stSel.insertAdjacentHTML('beforeend','<option value="'+s.id+'">'+esc(s.name)+'站</option>'));fillWin();};
  const fillWin=()=>{winSel.innerHTML='';arrOf(DB.windows).filter(w=>w.stationId===stSel.value&&w.on).forEach(w=>winSel.insertAdjacentHTML('beforeend','<option value="'+w.id+'">'+w.no+'号</option>'));};
- stSel.onchange=fillWin;fillSt();
+ stSel.onchange=fillWin;
+ stSel.innerHTML='';arrOf(DB.stations).filter(s=>s.on).forEach(s=>stSel.insertAdjacentHTML('beforeend','<option value="'+s.id+'">'+esc(s.name)+'站</option>'));fillWin();
  dlg.querySelector('#bdOut').onclick=()=>AU.signOut().then(()=>location.href='index.html');
- dlg.querySelector('#bdOk').onclick=()=>{
-  const wid=winSel.value,sid=stSel.value;
-  if(!wid){beep('err');alert('该车站暂无启用窗口，请联系管理员。');return;}
-  setDevice({stationId:sid,winId:wid,at:Date.now()});
-  dlg.remove();syncDeviceProfile().then(()=>startTerminal(ST0,wid));};
- dlg.querySelector('#bdOk').focus();
- dlg.addEventListener('keydown',e=>{if(e.key==='Enter')dlg.querySelector('#bdOk').click();});
-}
+ dlg.querySelector('#bdOk').onclick=()=>{const wid=winSel.value;if(!wid){beep('err');alert('该车站暂无启用窗口。');return;}
+  setDevice({stationId:stSel.value,winId:wid,at:Date.now()});dlg.remove();syncDeviceProfile().then(()=>startTerminal(ST0,wid));};
+ dlg.querySelector('#bdOk').focus();}
 function startTerminal(ST0,WID){
 let W=win(WID);
 const S={rows:[],sel:-1,printed:0,printedAmt:0,nonCash:0,payCard:false,paused:false,fault:null,forced:false,forcedDone:'',
  last:[],mode:'普通客票',stack:[],menu:null,pending:null,authCB:null,stationTarget:'f3',dtSel:0,stSel:0,seSel:0,avSel:-1,vsSel:-1,
- vsList:[],thPrice:0,idVerified:false,idPax:null,mbMode:'ok',payMethod:'现金',ready:false};
+ vsList:[],vsKind:'始发',thPrice:0,thKind:'普客',idVerified:false,idPax:null,mbMode:'ok',payMethod:'现金',ready:false};
 const ST=()=>station(W?W.stationId:'')||{name:'?',office:''};
-$('abRole').textContent=ST0.role==='admin'?'管理员':'售票员';
-$('abName').textContent=ST0.profile.name+'（'+ST0.uidNo+'）';
-$('abWin').textContent=W?(stName(W)+' '+W.no+'号窗口'):'未绑定';
-$('abOut').onclick=()=>AU.signOut().then(()=>location.href='index.html');
-window.onMirror=()=>{W=win(WID);if(W){$('abWin').textContent=stName(W)+' '+W.no+'号窗口';render();}};
+window.onMirror=()=>{W=win(WID);if(W)render();};
 syncDeviceProfile();
 startMirror(ST0.role,WID,ST0.user.uid,()=>{S.ready=true;W=win(WID);render();
+ const sv=sessionStorage.getItem('trs.shiftVal');
+ if(sv&&!sessionStorage.getItem('trs.shift.'+WID)){W.shift=sv;sessionStorage.setItem('trs.shift.'+WID,ymd(new Date()));}
  if(sessionStorage.getItem('trs.shift.'+WID)!==ymd(new Date()))openShift();else focusGrid();});
 const resp=()=>{$('sResp').textContent=((DB.settings.respMin||150)+Math.floor(Math.random()*((DB.settings.respMax||250)-(DB.settings.respMin||150))))+'毫秒';};
 function show(id){$(id).hidden=false;S.stack=S.stack.filter(x=>x!==id);S.stack.push(id);kbPaint();}
@@ -56,15 +45,18 @@ if(GRID){GRID.tabIndex=0;GRID.addEventListener('mousedown',()=>setTimeout(()=>GR
 function focusGrid(){if(GRID)GRID.focus();kbPaint();}
 function leaveInput(){const a=document.activeElement;if(kbEditable(a))a.blur();kbPaint();}
 function onEnter(id,fn){const el=$(id);if(el)el.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();fn();}});}
+const NA=name=>()=>{beep('err');msg('i','暂不支持：'+name);};
 function render(){if(!W)return;
- $('tbText').textContent=ST().name+'站 '+W.no+'号窗口 现在发售'+S.mode+' 公用 '+W.shift+(S.paused?' · 暂停售票':'');
+ $('tbText').textContent=ST().name+'站 '+W.no+'号窗口  现在发售'+S.mode+'  公用  '+W.shift+(S.paused?' · 暂停售票':'');
  $('crh').hidden=!(S.mode==='动车组客票');
- const tb=$('gtbody');tb.innerHTML='';
- S.rows.forEach((r,i)=>{const tr=document.createElement('tr');if(i===S.sel)tr.className='sel';
-  tr.innerHTML='<td>'+(i+1)+'</td><td>'+(i+1)+'</td><td>'+esc(r.date)+'</td><td>'+esc(r.train)+'</td><td>'+esc(r.from)+'</td><td>'+esc(r.to)+'</td><td>'+esc(r.dep)+'</td><td>'+esc(r.cls)+'</td><td>'+esc(r.berth||'-')+'</td><td>'+r.price+'</td><td>'+r.n+'</td><td class="num">'+money(r.sub)+'</td><td>'+esc(r.kind)+'</td><td>'+esc(r.reason||'')+'</td><td>'+esc(r.status)+'</td>';
-  tr.onclick=()=>{S.sel=i;render();focusGrid();};tb.appendChild(tr);});
+ const tb=$('gtbody');tb.innerHTML='';let seq=0;
+ S.rows.forEach((r,bi)=>{for(let i=0;i<r.n;i++){seq++;
+  const tr=document.createElement('tr');if(bi===S.sel)tr.className='sel';
+  tr.innerHTML='<td>'+seq+'</td><td>'+esc(r.date)+'</td><td>'+esc(r.train)+'</td><td>'+esc(r.from)+'</td><td>'+esc(r.dep)+'</td><td>'+esc(r.to)+'</td><td>'+esc(r.arr||'')+'</td><td>'+esc(r.coach)+'</td><td>'+pad(i+1,3)+'</td><td>'+esc(r.cls)+'</td><td class="num">'+money(r.price)+'</td><td>'+esc(r.remark||'-')+'</td><td>'+esc(r.kind)+'</td><td>'+esc(r.reason||'')+'</td><td>'+esc(r.status)+'</td>';
+  tr.onclick=()=>{S.sel=bi;render();focusGrid();};tb.appendChild(tr);}});
  $('sPrN').textContent=S.printed;$('sPrA').textContent=money(S.printedAmt);
- $('sToN').textContent=S.rows.reduce((a,r)=>a+r.n,0);$('sToA').textContent=money(gridTotal());
+ const tn=S.rows.reduce((a,r)=>a+r.n,0);
+ $('sToN').textContent=tn;$('sToA').textContent=money(gridTotal());
  $('sDue').textContent=gridTotal()?money(gridTotal()):'';
  $('sNext').textContent=tno(W.prefix,W.cur);$('btnSeat').textContent=(W.seat||'硬座')+'[R]';}
 function msg(icon,text,mode,cb){mode=mode||'ok';$('mbIcon').textContent=icon==='?'?'?':'ⓘ';$('mbText').textContent=text;S.mbMode=mode;
@@ -72,30 +64,49 @@ function msg(icon,text,mode,cb){mode=mode||'ok';$('mbIcon').textContent=icon==='
  if(mode==='ok')mk('确定',cb);else{mk('是[Y]',cb);mk('否[N]',null);}
  beep(icon==='?'?'key':'ok');show('msgbox');bb.firstChild.focus();}
 $('mbX').onclick=()=>hide('msgbox');
+/* ===== 菜单全量（label, 括号键, handler, 组合键） ===== */
 const MENUS={
- sale:[['售普通票','S',()=>setMode('普通客票')],['售动车组票','D',()=>setMode('动车组客票')],['售团体票','T',openGroup],['售学生票','U',openStudent],
-  ['售免票','M',openFree],['售孩票','C',openChild],['售往返票','Y',()=>setMode('往返票')],['售通票','P',openThrough],['签证/改签','V',openVisa],['查看制票机票号','K',openNo]],
- aux:[['更换票卷','H',openRoll],['密码变更','P',()=>{['pwOld','pwNew','pwNew2'].forEach(i=>$(i).value='');show('dlgPw');$('pwOld').focus();}],
-  ['日期输入','Q',openDate],['车站查询','F',()=>openStation('f4')],['旅客核验','I',openId],['票面设计(管理)','D',()=>ST0.role==='admin'?location.href='admin.html#design':msg('i','仅管理员可进入票面设计。')]],
- make:[['印票','N',doPrint],['票面预览','P',openPrint],['打印上一批','D',()=>S.last.length?localPrint(W,S.last):msg('i','本班暂无已制票。')],
-  ['重打上一张','R',()=>S.last.length?localPrint(W,[S.last[S.last.length-1]]):msg('i','无已制票。')],['取消票批','E',doCancel]],
- proc:[['制票故障处理','F',()=>S.fault?openFault():msg('i','当前无未处理的制票故障。')],['废票处理','Z',voidSelected],
-  ['学生票补全至全价票','B',upgradeStudent],['折扣方式','C',()=>{if(S.sel<0){msg('i','请先选中票批。');return;}show('dlgDisc');$('dcRate').focus();}],
-  ['特殊功能授权','A',()=>needAuth('手动授权测试',()=>msg('i','授权通过。'))]],
- query:[['到站余票查询','X',openAvail],['车次时刻表','T',openTime],['始发票查询','1',openIssued],['废票查询','2',openVoid],['本班结账记录','3',openSets],
-  ['订单查询(证件)','O',()=>{$('qoId').value='';$('qoB').innerHTML='';show('qryO');$('qoId').focus();}]],
- shift:[['暂停售票','Z',()=>{S.paused=!S.paused;render();resp();beep('key');}],['结账退出','I',()=>openSettle(false)],['不结账退出','O',noSettle]],
- help:[['热键说明','B',()=>msg('i','输入框内打字时字母/数字快捷键自动暂停；Enter 确认 · Esc 返回 · 方向键选择 · F1-F5 切换字段仍有效。离开输入框后 N 印票 · E 取消 · R 席别 · P 预览 · Ctrl+4 刷卡 · G/A/V/L/U/X/B 菜单恢复。')],
-  ['关于','A',()=>msg('i',(DB.settings.systemName||'售票系统模拟')+' · sTRS 终端 · 本机绑定 '+deviceLabel()+' · 本地打印')]]};
+ sale:[['售普通票','S',()=>setMode('普通客票'),'Alt+S'],['售动车组票','D',()=>setMode('动车组客票'),'Alt+D'],'-',
+  ['售普客到底通票','P',()=>openThrough('普客到底'),'Alt+P'],['售普快到底通票','K',()=>openThrough('普快到底'),'Alt+K'],['售特快到底通票','T',()=>openThrough('特快到底'),'Alt+T'],'-',
+  ['普客到底签证','O',()=>openVisa('普客到底'),'Ctrl+P'],['普快到底签证','1',()=>openVisa('普快到底'),'Ctrl+K'],['特快到底签证','2',()=>openVisa('特快到底'),'Ctrl+T'],['中途下车签证','4',()=>openVisa('中途下车'),'Ctrl+H'],'-',
+  ['始发签证','Z',()=>openVisa('始发'),'Alt+Z'],['通票始发签证','C',()=>openVisa('通票始发'),'Alt+C'],'-',
+  ['售同席孩票','H',openChild,'Alt+H'],'-',
+  ['售优惠票','U',openDisc,'Ctrl+U'],['售往返票','Y',()=>setMode('往返票'),'Ctrl+Y'],['售联程票','L',NA('售联程票'),'Ctrl+L'],'-',
+  ['进站补票','B',NA('进站补票'),'Ctrl+B']],
+ aux:[['切换光标','Q',NA('切换光标'),'F9'],['用途选择','Y',NA('用途选择'),'F11'],['客票取消','K',doCancel,''],'-',
+  ['日期输入','R',openDate,'Alt+Q'],['密码变更','M',openPw,''],['特殊功能赋权','S',()=>needAuth('特殊功能赋权',()=>msg('i','赋权完成。')),''],'-',
+  ['日历显示','',openDate,'Ctrl+N']],
+ make:[['制票机重初始化','2',()=>{S.fault=null;beep('ok');msg('i','制票机已重初始化。');},''],['查看制票机票号','3',openNo,''],'-',
+  ['实名制车票挂失','4',NA('实名制车票挂失'),'Ctrl+G'],'-',
+  ['合同制票','H',NA('合同制票'),'Alt+Y']],
+ proc:[['废票处理','E',voidSelected,'Alt+F'],'-',
+  ['空白票处理','K',NA('空白票处理'),''],['补制空白票','B',NA('补制空白票'),''],'-',
+  ['制票故障处理','Z',()=>S.fault?openFault():msg('i','当前无未处理的制票故障。'),''],'-',
+  ['用户信息预采集','I',openId,''],['用户信息核验','Y',openId,''],['用户抢注处理','Q',NA('用户抢注处理'),'']],
+ query:[['到站余票查询','X',openAvail,''],['余票查询','D',openAvail,'F12'],['指定车次多日余票查询','E',NA('指定车次多日余票查询'),'Alt+W'],['车次余票自动查询','H',NA('车次余票自动查询'),''],'-',
+  ['交易显示','T',openTx,'Alt+M'],['废票一览','E',openVoid,''],['签证一览','O',NA('签证一览'),''],'-',
+  ['命令查询','M',NA('命令查询'),''],['新消息查询','T',NA('新消息查询'),'Ctrl+Alt+Z'],['过期消息查询','G',NA('过期消息查询'),'Ctrl+Alt+A']],
+ shift:[['暂停售票','Z',()=>{S.paused=!S.paused;render();resp();beep('key');},''],['结账退出','I',()=>openSettle(false),''],['不结账退出','I',noSettle,'']],
+ help:[['如何处理制票故障','1',()=>msg('i','处理[L]→制票故障处理[Z]：选择故障情况(H/Z/K)与票面情况(1-4)后按 处理[J]。'),'Shift+F1'],
+  ['功能键的使用方法','2',()=>msg('i','F1-F5 切换字段；F9/F11/F12 见辅助/查询；Alt/Ctrl/Shift 组合见菜单右栏；对话框内按括号键。'),'Shift+F2'],
+  ['如何选择售票方式','3',()=>msg('i','售票[G]：普通/动车/往返/通票/孩票/优惠票等。'),'Shift+F3'],
+  ['如何输入售票日期','4',()=>msg('i','F1 回车或 辅助[A]→日期输入[R] 打开日历。'),'Shift+F4'],
+  ['如何输入发到站名','5',()=>msg('i','F3/F4 空白回车打开车站查询，支持站名/拼音/电报码，含全国车站表。'),'Shift+F5'],
+  ['如何输入申请票额','6',()=>msg('i','F5 输入张数回车；或输入 团/免/学/孩/通 回车进入对应票种。'),'Shift+F6'],'-',
+  ['关于本应用程序','7',()=>msg('i','sTRS v5.0 终端模拟 · 仅供学习交流 · Firebase RTDB · 本地打印 · Arial+宋体。'),'Shift+F7'],
+  ['查看已制车票','9',openIssued,'Shift+F9']]};
 function setMode(m){S.mode=m;render();beep('key');focusGrid();if(m==='往返票')msg('i','往返票：首批印票后自动调换发/到站。');}
 function openMenu(key,anchor){closeMenu();S.menu=key;const p=$('menuPop');p.innerHTML='';
- MENUS[key].forEach(it=>{const d=document.createElement('div');d.innerHTML='<span>'+esc(it[0])+'</span><span class="hk">['+it[1]+']</span>';
+ MENUS[key].forEach(it=>{if(it==='-'){p.insertAdjacentHTML('beforeend','<hr>');return;}
+  const d=document.createElement('div');d.innerHTML='<span>'+esc(it[0])+'[ '+it[1]+' ]</span><span class="hk">'+esc(it[3]||'')+'</span>';
   d.onclick=()=>{closeMenu();it[2]&&it[2]();};p.appendChild(d);});
  const r=(anchor||document.querySelector('.mi[data-m='+key+']')).getBoundingClientRect();
- p.style.left=Math.min(r.left,innerWidth-230)+'px';p.style.top=r.bottom+'px';p.hidden=false;kbPaint();}
+ p.style.left=Math.min(r.left,innerWidth-270)+'px';p.style.top=r.bottom+'px';p.hidden=false;kbPaint();}
 function closeMenu(){S.menu=null;$('menuPop').hidden=true;kbPaint();}
 document.querySelectorAll('.mi').forEach(m=>m.onclick=e=>{const k=m.dataset.m;S.menu===k?closeMenu():openMenu(k,m);e.stopPropagation();});
 document.addEventListener('click',e=>{if(!e.target.closest('#menuPop')&&!e.target.closest('.mi'))closeMenu();});
+function comboOf(e){const base=e.key.length===1?e.key.toUpperCase():e.key;
+ return (e.ctrlKey?'Ctrl+':'')+(e.altKey?'Alt+':'')+(e.shiftKey?'Shift+':'')+base;}
 function noSettle(){msg('?','不结账退出将丢失本班统计，确认退出?','yn',()=>{audit('不结账退出',W.no);AU.signOut().then(()=>location.href='index.html');});}
 $('tbExit').onclick=noSettle;
 function openDate(){const b=$('dtB');b.innerHTML='';S.dtSel=0;const names=['日','一','二','三','四','五','六'];
@@ -107,9 +118,7 @@ function openDate(){const b=$('dtB');b.innerHTML='';S.dtSel=0;const names=['日'
 function paintDateSel(){Array.prototype.forEach.call($('dtB').children,(el,i)=>el.classList.toggle('sel',i===S.dtSel));}
 $('dtOk').onclick=()=>{const el=$('dtB').children[S.dtSel];if(el){$('f1').value=el.firstChild.textContent;hide('dlgDate');beep('key');focusGrid();}};
 function openStation(target){S.stationTarget=target;$('stQ').value=$(target).value;S.stSel=0;paintStations();show('dlgStation');$('stQ').focus();}
-function stationList(){return stationSearch($('stQ').value,80);}
-function paintStations(){const b=$('stB');b.innerHTML='';
- const list=stationList();
+function paintStations(){const b=$('stB');b.innerHTML='';const list=stationSearch($('stQ').value,80);
  if(S.stSel>=list.length)S.stSel=Math.max(0,list.length-1);
  list.forEach((s,i)=>{const el=document.createElement('div');if(i===S.stSel)el.className='sel';
   el.innerHTML='<span>'+esc(s.name)+'</span><span class="c2">'+esc(s.code)+' '+esc(s.py)+'</span>';
@@ -133,10 +142,14 @@ function openAvail(){const b=$('avB');b.innerHTML='';S.avSel=-1;const f=$('f3').
  show('dlgAvail');leaveInput();}
 function openTime(){const t=curTrain();if(!t){msg('i','请先输入车次(F2)。');return;}
  $('tmHead').textContent=t.code+'次 '+t.from+' → '+t.to+(t.delay?' （晚点'+t.delay+'分钟）':'');
- const b=$('tmB');b.innerHTML='';(t.stops||[]).forEach(s=>{
-  b.insertAdjacentHTML('beforeend','<tr><td>'+s.no+'</td><td>'+esc(s.st)+'</td><td>'+s.arr+'</td><td>'+s.dep+'</td><td class="bl2">'+s.km+'</td></tr>');});
+ const b=$('tmB');b.innerHTML='';(t.stops||[]).forEach(s=>{b.insertAdjacentHTML('beforeend','<tr><td>'+s.no+'</td><td>'+esc(s.st)+'</td><td>'+s.arr+'</td><td>'+s.dep+'</td><td class="bl2">'+s.km+'</td></tr>');});
  show('dlgTime');leaveInput();}
+function openTx(){const b=$('txBody');b.innerHTML='';
+ S.rows.forEach((r,i)=>{b.insertAdjacentHTML('beforeend','<tr><td>'+(i+1)+'</td><td>'+(i+1)+'</td><td>'+esc(r.date)+'</td><td>'+esc(r.train)+'</td><td>'+esc(r.from)+'</td><td>'+esc(r.to)+'</td><td>'+esc(r.dep)+'</td><td>'+esc(r.cls)+'</td><td>'+esc(r.berth||'-')+'</td><td>'+r.price+'</td><td>'+r.n+'</td><td class="bl2">'+money(r.sub)+'</td><td>'+esc(r.kind)+'</td><td>'+esc(r.reason||'')+'</td><td>'+esc(r.status)+'</td></tr>');});
+ $('txN').textContent=S.rows.reduce((a,r)=>a+r.n,0);$('txA').textContent=money(gridTotal());show('dlgTx');leaveInput();}
 function openNo(){$('noVal').textContent=tno(W.prefix,W.cur);show('dlgNo');leaveInput();}
+function openPw(){['pwOld','pwNew','pwNew2'].forEach(i=>$(i).value='');show('dlgPw');$('pwOld').focus();}
+function openDisc(){if(S.sel<0){msg('i','请先选中票批。');return;}show('dlgDisc');$('dcRate').focus();}
 function openId(){S.idVerified=false;S.idPax=null;$('idType').innerHTML=ID_TYPES.map(x=>'<option>'+x+'</option>').join('');
  $('idNo').value='';$('idName').value='';$('idName').disabled=false;$('idNation').value='中国';$('idStat').textContent='未核验';$('idLock').hidden=true;
  show('dlgId');$('idNo').focus();}
@@ -152,8 +165,9 @@ function needTrain(){const t=curTrain();if(!t){msg('i','请先输入车次(F2)�
 function addRow(kind,n,extra){const t=curTrain();if(!t)return;const keys=Object.keys(t.seats||{});if(!keys.length)return;
  const cls=t.seats[W.seat]?W.seat:keys[0];
  const unit=priceFor(t,cls,kind);const d=$('f1').value;
- S.rows.push(Object.assign({date:d.slice(4,6)+'/'+d.slice(6,8),train:t.code,from:$('f3').value||t.from,to:$('f4').value||t.to,dep:t.dep,cls:cls,berth:cls.indexOf('卧')>=0?'下':'-',
-  price:unit,n:n,sub:r5(unit*n),kind:kind,reason:'',status:'',pax:S.idPax},extra||{}));
+ S.rows.push(Object.assign({date:d.slice(4,6)+'/'+d.slice(6,8),train:t.code,from:$('f3').value||t.from,to:$('f4').value||t.to,dep:t.dep,arr:t.arr||'',
+  coach:pad((hash(t.code)%8)+1,2),cls:cls,berth:cls.indexOf('卧')>=0?'下':'-',
+  price:unit,n:n,sub:r5(unit*n),kind:kind,reason:'',remark:(S.idPax&&S.idPax.no)?'**'+S.idPax.no.slice(-4):'',status:'',pax:S.idPax},extra||{}));
  S.sel=S.rows.length-1;resp();render();beep('key');focusGrid();}
 function openGroup(){if(!needTrain())return;$('grN').value=20;$('grStand').checked=false;paintGroup();show('dlgGroup');$('grN').focus();$('grN').select();}
 function paintGroup(){const t=curTrain();if(!t)return;const n=Math.max(1,+$('grN').value||1);const keys=Object.keys(t.seats||{});const cls=t.seats[W.seat]?W.seat:keys[0];
@@ -181,15 +195,16 @@ function upgradeStudent(){const r=S.rows[S.sel];if(!r||r.kind!=='学'){msg('i','
  const t=train(r.train);r.kind='全';r.price=priceFor(t,r.cls,'全');r.sub=r5(r.price*r.n);r.reason='补全';render();beep('ok');msg('i','已补全至全价票。');}
 $('dcOk').onclick=()=>{const r=S.rows[S.sel];if(!r){hide('dlgDisc');return;}const rate=+$('dcRate').value;
  r.price=r5(r.price*rate);r.sub=r5(r.price*r.n);r.reason=rate<1?('折'+Math.round(rate*100)):'';hide('dlgDisc');render();beep('key');focusGrid();};
-function openThrough(){if(!needTrain())return;$('thTo').value=$('f4').value;$('thVia').value='';$('thSum').textContent='—';S.thPrice=0;show('dlgThrough');$('thVia').focus();}
+function openThrough(kind){if(!needTrain())return;S.thKind=kind||'普客到底';$('thKind').value=S.thKind;
+ $('thTo').value=$('f4').value;$('thVia').value='';$('thSum').textContent='—';S.thPrice=0;show('dlgThrough');$('thVia').focus();}
 $('thCalc').onclick=()=>{const t=curTrain();const via=$('thVia').value.split(/[,，]/).map(x=>x.trim()).filter(Boolean);
  const keys=Object.keys(t.seats||{});const km=(t.stops&&t.stops.length?t.stops[t.stops.length-1].km:600)+via.length*180;
  const price=r5((t.seats[keys[0]].price)*(1+via.length*.35));
- $('thSum').innerHTML='经由 '+esc(via.join('→')||'直达')+' · 里程 '+km+'km · 票价 <b class="red">'+money(price)+'</b> 元';S.thPrice=price;$('thOk').focus();};
+ $('thSum').innerHTML=S.thKind+' · 经由 '+esc(via.join('→')||'直达')+' · 里程 '+km+'km · 票价 <b class="red">'+money(price)+'</b> 元';S.thPrice=price;$('thOk').focus();};
 $('thOk').onclick=()=>{if(!S.thPrice){beep('err');msg('i','请先计算经由。');return;}const via=$('thVia').value.trim();
  hide('dlgThrough');const t=curTrain();const cls=Object.keys(t.seats)[0];
- S.rows.push({date:$('f1').value.slice(4,6)+'/'+$('f1').value.slice(6,8),train:t.code,from:$('f3').value||t.from,to:$('thTo').value||t.to,dep:t.dep,cls:cls,berth:'-',
-  price:S.thPrice,n:1,sub:S.thPrice,kind:'通',reason:'经由'+(via||'直达'),status:'',pax:S.idPax});
+ S.rows.push({date:$('f1').value.slice(4,6)+'/'+$('f1').value.slice(6,8),train:t.code,from:$('f3').value||t.from,to:$('thTo').value||t.to,dep:t.dep,arr:t.arr||'',coach:pad((hash(t.code)%8)+1,2),cls:cls,berth:'-',
+  price:S.thPrice,n:1,sub:S.thPrice,kind:'通',reason:S.thKind+(via?'·经由':''),remark:'',status:'',pax:S.idPax});
  S.sel=S.rows.length-1;S.thPrice=0;render();resp();focusGrid();};
 function openPay(total,cb){S.pending=cb;$('pyDue').textContent=money(total);$('pyGot').value=money(total);payCalc();show('dlgPay');$('pyGot').focus();$('pyGot').select();}
 function payCalc(){const due=+$('pyDue').textContent,got=parseFloat($('pyGot').value||0)||0;
@@ -209,10 +224,9 @@ function doPrint(){if(!W)return;if(S.paused){beep('err');msg('i','暂停售票�
  const t=train(rows[0].train);
  const proceed=()=>openPay(rows.reduce((a,r)=>a+r.sub,0),async m=>{
   S.last=[];
-  try{
-   for(const r of rows){
-    if(Math.random()<(DB.settings.fault||0)){S.fault={no:W.cur,row:r};openFault();return;}
-    const got=await issueRow(r);S.last=S.last.concat(got);}
+  try{for(const r of rows){
+   if(Math.random()<(DB.settings.fault||0)){S.fault={no:W.cur,row:r};openFault();return;}
+   const got=await issueRow(r);S.last=S.last.concat(got);}
   }catch(e){writeFail('印票配号',e);return;}
   if(m!=='现金')S.nonCash+=rows.reduce((a,r)=>a+r.sub,0);
   audit('印票',rows.length+'批 '+m);beep('print');resp();render();
@@ -243,15 +257,11 @@ $('f2').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){const
  if(t){if(!$('f3').value)$('f3').value=t.from;if(!$('f4').value)$('f4').value=t.to;$('f5').focus();$('f5').select();}
  else{beep('err');msg('i','车次不存在: '+e.target.value);}}});
 $('f5').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){const v=e.target.value.trim();
- if(/^[团免学孩通]$/.test(v)){({团:openGroup,免:openFree,学:openStudent,孩:openChild,通:openThrough})[v]();return;}
+ if(/^[团免学孩通]$/.test(v)){({团:openGroup,免:openFree,学:openStudent,孩:openChild,通:()=>openThrough('普客到底')})[v]();return;}
  const n=Math.max(1,parseInt(v||'1',10)||1);if(!curTrain()){beep('err');msg('i','请先输入车次。');return;}addRow('全',n);}});
 $('f1').addEventListener('keydown',e=>{if(e.key==='Enter')openDate();});
 $('f3').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.target.value)openStation('f3');});
 $('f4').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.target.value)openStation('f4');});
-$('inPay').addEventListener('keydown',e=>{if(e.key==='Enter'){const v=parseFloat(e.target.value||0);
- if(gridTotal()<=0)return;
- if(v>=gridTotal())msg('i','收款 '+money(v)+' 元，余款 '+money(v-gridTotal())+' 元。');
- else{beep('err');msg('i','收款不足，应收 '+money(gridTotal())+' 元。');}}});
 onEnter('rlSerial',doRoll);onEnter('idNo',()=>$('idVerify').click());onEnter('idName',()=>$('idVerify').click());
 onEnter('grN',()=>$('grOk').click());onEnter('frIdNo',()=>$('frOk').click());onEnter('stuNo',()=>$('stuVerify').click());
 onEnter('stuRange',()=>$('stuOk').click());onEnter('chAdult',()=>$('chOk').click());onEnter('chHeight',()=>$('chOk').click());
@@ -285,21 +295,20 @@ $('rlDo').onclick=doRoll;
 $('pwDo').onclick=()=>{const nw=$('pwNew').value;
  if(!nw||nw!==$('pwNew2').value){beep('err');msg('i','新密码为空或两次不一致。');return;}
  const cred=firebase.auth.EmailAuthProvider.credential(ST0.user.email,$('pwOld').value);
- ST0.user.reauthenticateWithCredential(cred).then(()=>ST0.user.updatePassword(nw)).then(()=>{
-  hide('dlgPw');beep('ok');msg('i','密码已变更。');
- }).catch(e=>{beep('err');msg('i',e.code==='auth/wrong-password'?'原密码错误。':e.message);});};
+ ST0.user.reauthenticateWithCredential(cred).then(()=>ST0.user.updatePassword(nw)).then(()=>{hide('dlgPw');beep('ok');msg('i','密码已变更。');})
+ .catch(e=>{beep('err');msg('i',e.code==='auth/wrong-password'?'原密码错误。':e.message);});};
 function needAuth(why,cb){S.authCB=cb;$('auWhy').textContent=why;$('auUid').value='';$('auPw').value='';show('dlgAuth');$('auUid').focus();}
 $('auOk').onclick=()=>{const no=$('auUid').value.trim(),pw=$('auPw').value;
  if(!no||!pw){beep('err');msg('i','请输入主管工号与密码。');return;}
  const sec=secApp('sup');
  sec.auth().signInWithEmailAndPassword(no+'@trs.sim',pw).then(async cred=>{
-  const snap=await sec.database().ref('trs/clerks/'+cred.user.uid).once('value');
-  const v=snap.val()||{};
+  const snap=await sec.database().ref('trs/clerks/'+cred.user.uid).once('value');const v=snap.val()||{};
   await sec.auth().signOut().catch(()=>{});
   if(v.role!=='admin'||v.status!=='approved'){beep('err');msg('i','该工号无主管权限。');return;}
   hide('dlgAuth');const cb=S.authCB;S.authCB=null;beep('ok');audit('主管授权',no);cb&&cb();
  }).catch(()=>{beep('err');msg('i','主管工号或密码错误。');});};
-function openVisa(){$('vsId').value='';$('vsB').innerHTML='';$('vsTarget').textContent=$('f2').value||'—';$('vsNote').textContent='';S.vsSel=-1;S.vsList=[];
+function openVisa(kind){S.vsKind=kind||'始发';$('vsKind').textContent=S.vsKind;
+ $('vsId').value='';$('vsB').innerHTML='';$('vsTarget').textContent=$('f2').value||'—';$('vsNote').textContent='';S.vsSel=-1;S.vsList=[];
  show('dlgVisa');$('vsId').focus();}
 function searchOrders(idVal){const out=[];for(const wid in DB.issued)Object.keys(DB.issued[wid]).forEach(k=>{
  const t=Object.assign({id:k,winId:wid},DB.issued[wid][k]);if(t.pax&&t.pax.no===idVal)out.push(t);});return out;}
@@ -307,7 +316,7 @@ $('vsSearch').onclick=()=>{const id=$('vsId').value.trim().toUpperCase();const l
  list.forEach((t,i)=>{const tr=document.createElement('tr');
   tr.innerHTML='<td>'+(i+1)+'</td><td class="rn">'+t.no+'</td><td>'+t.date+'</td><td>'+t.train+'</td><td>'+esc(t.from)+'→'+esc(t.to)+'</td><td>'+t.cls+'</td><td class="bl2">'+money(t.price)+'</td><td>'+t.status+'</td>';
   tr.onclick=()=>{S.vsSel=i;Array.prototype.forEach.call(b.children,x=>x.classList.remove('sel'));tr.classList.add('sel');$('vsDo').focus();};b.appendChild(tr);});
- $('vsNote').textContent=list.length?'选中后按 改签[J]':'未检索到该证件下的车票。';
+ $('vsNote').textContent=list.length?('['+S.vsKind+'] 选中后按 改签[J]'):'未检索到该证件下的车票。';
  if(list.length){S.vsSel=0;b.firstChild.classList.add('sel');$('vsDo').focus();}else leaveInput();};
 $('vsDo').onclick=()=>{if(S.vsSel<0){msg('i','请先选中一条原票。');return;}
  const old=S.vsList[S.vsSel],t=curTrain();if(!t){msg('i','请先在 F2 输入改签目标车次。');return;}
@@ -317,7 +326,7 @@ $('vsDo').onclick=()=>{if(S.vsSel<0){msg('i','请先选中一条原票。');retu
    await R('issued/'+old.winId+'/'+old.id+'/status').set('已签');
    await pushVoid(old.winId,{book:old.no,print:old.no,reason:'改签作废',ts:Date.now(),clerk:ST0.uidNo});
    const keys=Object.keys(t.seats);const cls=t.seats[W.seat]?W.seat:keys[0];const price=priceFor(t,cls,old.kind||'全');
-   const got=await issueRow({train:t.code,from:t.from,to:t.to,date:$('f1').value.slice(4,6)+'/'+$('f1').value.slice(6,8),dep:t.dep,cls:cls,price:price,n:1,kind:old.kind||'全',reason:'签',pax:old.pax,status:''});
+   const got=await issueRow({train:t.code,from:t.from,to:t.to,date:$('f1').value.slice(4,6)+'/'+$('f1').value.slice(6,8),dep:t.dep,arr:t.arr||'',coach:pad((hash(t.code)%8)+1,2),cls:cls,price:price,n:1,kind:old.kind||'全',reason:'签'+S.vsKind,pax:old.pax,status:'',remark:''});
    S.last=got;hide('dlgVisa');render();resp();beep('print');audit('改签',old.no+'→'+got[0].no);
    msg('i','改签成功，新票号 '+got[0].no+'。',()=>openPrint());
   }catch(e){writeFail('改签写入',e);}};
@@ -368,13 +377,18 @@ async function openPrint(){if(!S.last.length){msg('i','本班暂无已制票，�
 $('pvDo').onclick=()=>{hide('dlgPrint');localPrint(W,S.last);focusGrid();};
 const setRadio=(n,v)=>{const el=document.querySelector('input[name='+n+'][value='+v+']');if(el)el.checked=true;};
 document.addEventListener('keydown',e=>{
- if(e.ctrlKey&&e.key==='4'){e.preventDefault();if(ctx()==='main')$('btnCard').click();return;}
+ if(e.ctrlKey&&!e.metaKey&&!e.altKey&&e.key==='4'){e.preventDefault();if(ctx()==='main')$('btnCard').click();return;}
  if(['F1','F2','F3','F4','F5'].includes(e.key)&&ctx()==='main'){e.preventDefault();$('f'+e.key[1]).focus();return;}
  const c=ctx(),k=e.key.toLowerCase();
  if(c==='msgbox'){if(e.key==='Enter'||k==='y')$('mbBtns').firstChild.click();
   if(S.mbMode==='yn'&&k==='n')$('mbBtns').lastChild.click();if(S.mbMode==='ok'&&e.key==='Escape')hide('msgbox');return;}
- if(c==='menu'){const it=MENUS[S.menu].find(i=>i[1].toLowerCase()===k);if(it){closeMenu();it[2]&&it[2]();}else if(e.key==='Escape')closeMenu();return;}
- if(c==='dlgShift'){if(k==='2')setRadio('sh','夜班');if(k==='3')setRadio('sh','白班');if(k==='q'||e.key==='Enter')$('shOk').click();return;}
+ if(c==='menu'){
+  const code=comboOf(e);
+  let it=MENUS[S.menu].find(x=>x!=='-'&&x[3]&&x[3].toUpperCase().replace(/\s/g,'')===code.toUpperCase().replace(/\s/g,''));
+  if(!it&&!e.ctrlKey&&!e.altKey&&!e.shiftKey)it=MENUS[S.menu].find(x=>x!=='-'&&x[1].toLowerCase()===k);
+  if(it){e.preventDefault();closeMenu();it[2]&&it[2]();}else if(e.key==='Escape')closeMenu();return;}
+ if(c==='dlgShift'){if(k==='2')setRadio('sh','夜班');if(k==='3')setRadio('sh','白班');
+  if(k==='q'||e.key==='Enter')$('shOk').click();paintShiftDates();return;}
  if(c==='dlgDate'){if(e.key==='ArrowDown'){S.dtSel=Math.min(S.dtSel+1,$('dtB').children.length-1);paintDateSel();e.preventDefault();}
   if(e.key==='ArrowUp'){S.dtSel=Math.max(0,S.dtSel-1);paintDateSel();e.preventDefault();}
   if(k==='q'||e.key==='Enter')$('dtOk').click();if(k==='f'||e.key==='Escape')hide('dlgDate');return;}
@@ -385,6 +399,7 @@ document.addEventListener('keydown',e=>{
  if(c==='dlgSeat'){if(k==='q'||e.key==='Enter')$('seOk').click();if(k==='f'||e.key==='Escape')hide('dlgSeat');return;}
  if(c==='dlgAvail'){if(k==='f'||e.key==='Escape')hide('dlgAvail');
   if(e.key==='Enter'&&S.avSel>=0){const tr=$('avB').children[S.avSel];if(tr)tr.ondblclick();}return;}
+ if(c==='dlgTx'){if(k==='f'||e.key==='Escape'){hide('dlgTx');focusGrid();}return;}
  if(c==='dlgTime'||c==='dlgNo'||c==='qryI'||c==='qryV'||c==='qryS'){if(k==='f'||e.key==='Escape'){hide(c);focusGrid();}return;}
  if(c==='qryO'){if(k==='h')$('qoDo').click();if(k==='f'||e.key==='Escape'){hide('qryO');focusGrid();}return;}
  if(c==='dlgId'){if(k==='h')$('idVerify').click();if(k==='q')$('idOk').click();if(k==='f'||e.key==='Escape')hide('dlgId');return;}
@@ -406,16 +421,23 @@ document.addEventListener('keydown',e=>{
   if(k==='j')faultProcess();if(k==='f'||e.key==='Escape')hide('dlgFault');if(k==='b')$('fqHelp').click();return;}
  if(c==='dlgSettle'){if(k==='z')$('d100').focus();if(k==='h')$('seSum').click();if(k==='j')$('seHand').click();
   if((k==='f'||e.key==='Escape')&&!S.forced){hide('dlgSettle');focusGrid();}return;}
- const mk={g:'sale',a:'aux',v:'make',l:'proc',u:'query',x:'shift',b:'help'}[k];
- if(mk){openMenu(mk);return;}
- if(k==='n')doPrint();if(k==='e')doCancel();if(k==='r')openSeat();if(k==='p')openPrint();});
+ if(c==='main'){
+  const code=comboOf(e);
+  for(const mk in MENUS){const it=MENUS[mk].find(x=>x!=='-'&&x[3]&&x[3].toUpperCase().replace(/\s/g,'')===code.toUpperCase().replace(/\s/g,''));
+   if(it){e.preventDefault();it[2]&&it[2]();return;}}
+  const mkey={g:'sale',a:'aux',v:'make',l:'proc',u:'query',x:'shift',b:'help'}[k];
+  if(mkey&&!e.ctrlKey&&!e.altKey&&!e.shiftKey){openMenu(mkey);return;}
+  if(e.ctrlKey||e.altKey||e.shiftKey)return;
+  if(k==='n')doPrint();if(k==='e')doCancel();if(k==='r')openSeat();if(k==='p')openPrint();}});
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>{hide(b.dataset.close);focusGrid();});
 $('snd').onclick=()=>setMuted(!muted);setMuted(muted);
-/* 班次选定：乐观更新，服务器写入失败仅报错不卡死 */
-function openShift(){if(!W)return;$('shAcc').textContent=ymd(new Date());$('shWork').textContent=ymd(new Date());setRadio('sh',W.shift||'白班');show('dlgShift');leaveInput();}
-$('shOk').onclick=()=>{if(!W)return;
- const v=document.querySelector('input[name=sh]:checked').value;
- W.shift=v;sessionStorage.setItem('trs.shift.'+WID,ymd(new Date()));
+function accDate(shift){const d=new Date();if(shift==='夜班')d.setDate(d.getDate()+1);return d.getFullYear()+'/'+pad(d.getMonth()+1,2)+'/'+pad(d.getDate(),2);}
+function paintShiftDates(){$('shAcc').textContent=accDate(document.querySelector('input[name=sh]:checked').value);
+ $('shWork').textContent=ymd(new Date()).replace(/(\d{4})(\d{2})(\d{2})/,'$1/$2/$3');}
+document.querySelectorAll('#dlgShift input[name=sh]').forEach(r=>r.onchange=paintShiftDates);
+function openShift(){if(!W)return;paintShiftDates();setRadio('sh',W.shift||'白班');paintShiftDates();show('dlgShift');leaveInput();}
+$('shOk').onclick=()=>{if(!W)return;const v=document.querySelector('input[name=sh]:checked').value;
+ W.shift=v;sessionStorage.setItem('trs.shift.'+WID,ymd(new Date()));sessionStorage.removeItem('trs.shiftVal');
  hide('dlgShift');render();resp();beep('ok');focusGrid();
  wSet(Object.assign({},W,{shift:v})).then(()=>audit('开班',v)).catch(e=>writeFail('班次写入',e));};
 $('f1').value=ymd(new Date());
