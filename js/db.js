@@ -1,7 +1,4 @@
-/* RTDB 镜像（容错挂载+被拒重试）+ 写入助手 + 本机站点绑定 + 共享 UI + 样式自愈 v6
-   v6: ① startMirror 先同步本机绑定再挂载监听，被拒路径自动重挂；
-       ② capture 阶段 preventDefault F1-F5（关闭浏览器 F3 查找/F1 说明）；
-       ③ 管理员开启时自动修补 trs/publicIndex（登录页摘要来源）。 */
+/* RTDB 镜像 + 写入助手 + 本机绑定 + 全国车站表解析 + 共享 UI + 样式自愈 v7 */
 const MM=96/25.4;
 const $=id=>document.getElementById(id);
 const pad=(n,l=6)=>String(n).padStart(l,'0');
@@ -13,25 +10,18 @@ const hm=d=>pad(d.getHours(),2)+':'+pad(d.getMinutes(),2);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const hash=s=>{let v=7;for(const c of String(s))v=(v*31+c.charCodeAt(0))>>>0;return v;};
 const MULT={硬座:1,软座:1.6,硬卧:1.8,软卧:2.6,无座:1,二等座:1,一等座:1.6,商务:3};
-
-/* ============ 样式自愈（探针=开头通用规则；验证=sentinel+规则计数） ============ */
+/* ============ 样式自愈 ============ */
 const RS=window.retroStatus={mode:'pending',src:'',rules:0,stage:''};
-function probeCore(){
- const p=document.createElement('i');p.style.cssText='position:absolute;left:-9999px;top:0;';
- (document.body||document.documentElement).appendChild(p);
- const cs=getComputedStyle(p);
- const ok=cs.boxSizing==='border-box'&&/SimSun|宋体/i.test(cs.fontFamily);
- p.remove();return ok;}
-function injectStyle(css,src){const st=document.createElement('style');st.id='retroInjected';st.setAttribute('data-src',src);
- st.textContent=css;document.head.appendChild(st);return st;}
+function probeCore(){const p=document.createElement('i');p.style.cssText='position:absolute;left:-9999px;top:0;';
+ (document.body||document.documentElement).appendChild(p);const cs=getComputedStyle(p);
+ const ok=cs.boxSizing==='border-box'&&/SimSun|宋体/i.test(cs.fontFamily);p.remove();return ok;}
+function injectStyle(css,src){const st=document.createElement('style');st.id='retroInjected';st.setAttribute('data-src',src);st.textContent=css;document.head.appendChild(st);return st;}
 function sheetRules(st){try{return st.sheet?st.sheet.cssRules.length:0;}catch(e){return -1;}}
-function banner(kind){
- const MSG={truncated:'内嵌样式不完整：js/retro-css.js 可能被截断，请重新完整复制该档案。',
-  parse:'样式已注入但解析异常：请确认 js/retro-css.js 内容未被编辑器改码。',
-  missing:'css/retro.css 与 js/retro-css.js 皆无法载入：请确认两档案已随站点部署。',
-  unknown:'样式注入后探针仍失败：请硬刷新（Ctrl+Shift+R）后重试。'};
- let b=$('cssFail');
- if(!b){b=document.createElement('div');b.id='cssFail';
+function banner(kind){const MSG={truncated:'内嵌样式不完整：js/retro-css.js 可能被截断，请重新完整复制。',
+ parse:'样式已注入但解析异常：请确认 js/retro-css.js 未被编辑器改码。',
+ missing:'css/retro.css 与 js/retro-css.js 皆无法载入：请确认已部署。',
+ unknown:'样式注入后探针仍失败：请硬刷新（Ctrl+Shift+R）。'};
+ let b=$('cssFail');if(!b){b=document.createElement('div');b.id='cssFail';
   b.style.cssText='position:fixed;left:0;right:0;top:0;background:#a03030;color:#fff;padding:8px 14px;font:14px Arial,"SimSun",sans-serif;z-index:999;display:flex;gap:10px;align-items:center;flex-wrap:wrap';
   document.body.appendChild(b);}
  b.style.display='flex';b.innerHTML='';
@@ -40,29 +30,49 @@ function banner(kind){
  const d=document.createElement('button');d.textContent='诊断';d.style.cssText='padding:1px 10px;font-size:12px';
  d.onclick=()=>trsDiag().then(x=>alert(x.map(y=>y.path+' → '+y.state).join('\n')));
  b.append(t,r,d);}
-function useString(css,src,expectSentinel){
- RS.src=src;const st=injectStyle(css,src);RS.rules=sheetRules(st);
+function useString(css,src,expectSentinel){RS.src=src;const st=injectStyle(css,src);RS.rules=sheetRules(st);
  if(expectSentinel&&css.indexOf(window.RETRO_SENTINEL||'__RETRO_END_v4__')<0){RS.mode='failed:truncated';banner('truncated');return;}
- if(probeCore()){RS.mode='injected';console.warn('[retro] css/retro.css 未生效，已自 '+src+' 注入样式（'+RS.rules+' 条规则）。');return;}
+ if(probeCore()){RS.mode='injected';console.warn('[retro] css/retro.css 未生效，已自 '+src+' 注入（'+RS.rules+' 规则）。');return;}
  if(RS.rules<100){RS.mode='failed:parse';banner('parse');return;}
  RS.mode='failed:unknown';banner('unknown');}
-function loadScript(src,ok,fail){const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=fail;document.head.appendChild(s);}
+function loadScript(src,ok,fail){const s=document.createElement('script');s.src=src;s.onload=ok||function(){};s.onerror=fail||function(){};document.head.appendChild(s);return s;}
 function fetchCSS(){fetch('css/retro.css',{cache:'no-store'}).then(r=>{if(!r.ok)throw 0;return r.text();})
  .then(css=>useString(css,'fetch:css/retro.css',false)).catch(()=>{RS.mode='failed:missing';banner('missing');});}
-function ensureRetroCSS(){
- RS.stage='probe0';
+function ensureRetroCSS(){RS.stage='probe0';
  if(probeCore()){RS.mode='external';RS.src='css/retro.css';return;}
  if(window.RETRO_CSS){useString(window.RETRO_CSS,'window.RETRO_CSS',true);return;}
  loadScript('js/retro-css.js',()=>{if(window.RETRO_CSS)useString(window.RETRO_CSS,'js/retro-css.js',true);else fetchCSS();},fetchCSS);}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',ensureRetroCSS);else ensureRetroCSS();
-
+/* ============ 全国车站表（js/station_name.js，12306 格式） ============ */
+let ALL_STATIONS=[];
+function parseStationNames(){const out=[];const raw=window.station_names;if(typeof raw!=='string')return out;
+ raw.split('@').forEach(seg=>{if(!seg)return;const f=seg.split('|');if(f.length<3)return;
+  let name='',code='',py='',fpy='';
+  for(const x of f){const v=String(x||'').trim();if(!v)continue;
+   if(!name&&/[一-龥]/.test(v)){name=v;continue;}
+   if(!code&&/^[A-Z]{2,4}$/.test(v)){code=v;continue;}
+   if(/^[a-z]{2,}$/.test(v)){if(v.length>=fpy.length)fpy=v;if(!py||v.length<py.length)py=v;}}
+  if(name)out.push({name:name,code:code,py:py||fpy,fpy:fpy});});
+ return out;}
+function ensureStationData(cb){if(ALL_STATIONS.length){cb&&cb(ALL_STATIONS);return;}
+ if(window.station_names){ALL_STATIONS=parseStationNames();cb&&cb(ALL_STATIONS);return;}
+ loadScript('js/station_name.js',()=>{ALL_STATIONS=parseStationNames();cb&&cb(ALL_STATIONS);},()=>{ALL_STATIONS=[];cb&&cb(ALL_STATIONS);});}
+function stationSearch(q,limit){ensureStationData();const s=String(q||'').trim().toLowerCase();limit=limit||60;
+ const base=[];const seen={};
+ const push=(name,code,py)=>{if(!name||seen[name])return;seen[name]=1;base.push({name:name,code:code||'',py:py||''});};
+ for(const k in DB.stations){const st=DB.stations[k];push(st.name,st.code,st.pinyin);}
+ for(const k in DB.trains)(DB.trains[k].stops||[]).forEach(sp=>push(sp.st,'',''));
+ ALL_STATIONS.forEach(a=>push(a.name,a.code,a.py||a.fpy));
+ if(!s)return base.slice(0,limit);
+ const hit=base.filter(x=>(x.name.toLowerCase().indexOf(s)>=0)||(x.code&&x.code.toLowerCase()===s)||(x.py&&x.py.indexOf(s)>=0));
+ return hit.slice(0,limit);}
+window.ensureStationData=ensureStationData;window.stationSearch=stationSearch;
 /* ============ RTDB ============ */
 const DB=window.DB={settings:{},stations:{},windows:{},trains:{},clerks:{},design:{w:80,h:55,els:[]},fonts:{},issued:{},voids:{},sets:{}};
 const DBERR=window.DBERR={};
 const R=p=>firebase.database().ref('trs/'+p);
 function secApp(name){try{return firebase.app(name);}catch(e){return firebase.initializeApp(window.FIREBASE_CONFIG,name);}}
 (function(){try{const orig=firebase.functions.bind(firebase);firebase.functions=function(region){return orig(region||'asia-east1');};}catch(e){}})();
-/* 本机站点绑定 */
 const DEVKEY='trs.device';
 function getDevice(){try{return JSON.parse(localStorage.getItem(DEVKEY))||null;}catch(e){return null;}}
 function setDevice(d){try{localStorage.setItem(DEVKEY,JSON.stringify(d));}catch(e){}}
@@ -76,7 +86,9 @@ function syncDeviceProfile(){const d=getDevice();if(!d||!window.AU||!AU.user)ret
 function deviceLabel(){const d=getDevice();if(!d)return '未绑定';
  const w=DB.windows[d.winId],s=DB.stations[d.stationId];
  return (s?s.name:'?')+'站 '+(w?w.no:'?')+'号窗口';}
-/* 镜像：先同步绑定→挂载→被拒自动重挂 */
+function writeFail(label,e){const c=(e&&e.code)||String((e&&e.message)||e);beep('err');DBERR[label]=c;paintDbErr();
+ toast(label+' 失败：'+c+'（Console 执行 trsDiag() 可诊断）');}
+window.writeFail=writeFail;
 function applyPath(p,v){
  if(p==='settings')DB.settings=v||{};
  else if(p==='stations')DB.stations=v||{};
@@ -118,7 +130,6 @@ function attachAll(paths,role,done){
   R(p).on('value',onVal,onErr);});
  setTimeout(finish,9000);
 }
-/* 管理员开启时修补 publicIndex（登录页工号→姓名/状态/车站/窗口摘要） */
 function reconcilePublicIndex(){
  if(!window.AU||AU.role!=='admin')return;
  const clerks=DB.clerks||{},wins=DB.windows||{},sts=DB.stations||{};
@@ -141,7 +152,7 @@ function paintDbErr(){
   document.body.appendChild(bar);}
  bar.innerHTML='';
  const t=document.createElement('span');
- t.textContent='资料节点读取被拒：'+keys.join('、')+'（正在自动重试；若持续请重新发布 database.rules.json）';
+ t.textContent='节点读写被拒：'+keys.join('、')+'（正在自动重试；若持续请重新发布 database.rules.json）';
  const b=document.createElement('button');b.textContent='重试';b.style.cssText='padding:1px 10px;font-size:12px';b.onclick=()=>location.reload();
  const c=document.createElement('button');c.textContent='诊断';c.style.cssText='padding:1px 10px;font-size:12px';
  c.onclick=()=>trsDiag().then(r=>alert(r.map(x=>x.path+' → '+x.state).join('\n')));
@@ -156,6 +167,7 @@ async function trsDiag(){
   out.push({path:'profile',state:(v.role||'?')+' / '+(v.status||'?')+' / win='+(v.winId||'无')});}catch(e){out.push({path:'profile',state:'读取失败'});}
  out.push({path:'device',state:deviceLabel()});
  out.push({path:'css',state:RS.mode+(RS.src?' @'+RS.src:'')+' rules='+RS.rules});
+ out.push({path:'stations_db',state:ALL_STATIONS.length+' 全国站'});
  out.push({path:'dberr',state:Object.keys(DBERR).join(',')||'无'});
  await probe('diag/'+uid+'/probe',{ts:Date.now()});
  if(AU.role==='admin'){await probe('settings/__probe',{v:1});await probe('stations/__probe',{id:'__probe',name:'探测',on:true});}
@@ -163,7 +175,6 @@ async function trsDiag(){
  console.table(out);return out;
 }
 window.trsDiag=trsDiag;
-/* 写入 */
 const wSet=w=>{const c=Object.assign({},w);delete c.issued;delete c.voids;delete c.sets;
  Object.keys(c).forEach(k=>{if(c[k]===undefined)delete c[k];});return R('windows/'+w.id).set(c);};
 const pushIssued=(wid,t)=>R('issued/'+wid).push(t);
@@ -242,7 +253,7 @@ function ticketNode(w,t,editableTicket){const d=DB.design,n=document.createEleme
  return n;}
 function localPrint(w,tickets){const pa=$('printArea');if(!pa)return;pa.innerHTML='';tickets.forEach(t=>pa.appendChild(ticketNode(w,t,false)));
  beep('print');setTimeout(()=>window.print(),60);}
-/* 输入守卫：打字时关闭字母/数字快捷键；F1-F5 永远归系统（preventDefault 关闭浏览器查找/说明） */
+/* 输入守卫 */
 const KB_TEXT=new Set(['text','password','number','search','tel','email','url','date','datetime-local','month','week','time','']);
 let kbComposing=false;
 function kbEditable(el){if(!el||el===document.body||el===document.documentElement)return false;
