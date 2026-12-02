@@ -1,8 +1,5 @@
-/* 售票终端 · RTDB 版 · 车站/窗口/班次由工号决定 · 本地打印 · 打字时快捷键暂停 */
-AU.require('clerk',(err,st)=>{
- if(err){location.href='index.html#'+err;return;}
- boot(st);
-});
+/* 售票终端 · RTDB · 车站/窗口/班次由工号决定 · 本地打印 · 打字时快捷键暂停 */
+AU.require('clerk',(err,st)=>{if(err){location.href='index.html#'+err;return;}boot(st);});
 function boot(ST0){
 const WID=ST0.profile.winId;
 let W=win(WID);
@@ -14,6 +11,7 @@ $('abRole').textContent=ST0.role==='admin'?'管理员':'售票员';
 $('abName').textContent=ST0.profile.name+'（'+ST0.uidNo+'）';
 $('abWin').textContent=W?(stName(W)+' '+W.no+'号窗口'):'未分配窗口';
 $('abOut').onclick=()=>AU.signOut().then(()=>location.href='index.html');
+window.onMirror=()=>{W=win(WID);if(W){$('abWin').textContent=stName(W)+' '+W.no+'号窗口';render();}};
 startMirror(ST0.role,WID,ST0.user.uid,()=>{S.ready=true;W=win(WID);render();
  if(sessionStorage.getItem('trs.shift.'+WID)!==ymd(new Date()))openShift();else focusGrid();});
 const resp=()=>{$('sResp').textContent=((DB.settings.respMin||150)+Math.floor(Math.random()*((DB.settings.respMax||250)-(DB.settings.respMin||150))))+'毫秒';};
@@ -195,10 +193,10 @@ function doPrint(){if(!W)return;if(S.paused){beep('err');msg('i','暂停售票�
  if(t&&depMin-nowMin>0&&depMin-nowMin<=(DB.settings.warnMin||30)){msg('?','距开车不足'+(DB.settings.warnMin||30)+'分钟，仍要售票?','yn',proceed);return;}
  proceed();}
 function doCancel(){const i=S.rows.findIndex(r=>!r.status);if(i<0){msg('i','无待取消票批。');return;}
- const r=S.rows[i];const ps=[];
- for(let k=0;k<r.n;k++)ps.push(pushVoid(WID,{book:tno(W.prefix,W.cur+k),print:tno(W.prefix,W.cur+k),reason:'正常作废',ts:Date.now(),clerk:ST0.uidNo}));
- Promise.all(ps).then(async()=>{await wSet(Object.assign({},W,{cur:W.cur+r.n}));
-  S.rows.splice(i,1);S.sel=Math.min(S.sel,S.rows.length-1);resp();render();beep('err');focusGrid();});}
+ const r=S.rows[i];
+ allocNumbers(WID,r.n).then(start=>{const ps=[];
+  for(let k=0;k<r.n;k++)ps.push(pushVoid(WID,{book:tno(W.prefix,start+k),print:tno(W.prefix,start+k),reason:'正常作废',ts:Date.now(),clerk:ST0.uidNo}));
+  return Promise.all(ps);}).then(()=>{S.rows.splice(i,1);S.sel=Math.min(S.sel,S.rows.length-1);resp();render();beep('err');focusGrid();});}
 function voidSelected(){const r=S.rows[S.sel];if(!r||r.status!=='V'){msg('i','请选中一条已制票批。');return;}
  msg('?','作废选中票批 '+r.train+' ('+r.n+'张)?','yn',()=>{
   Object.keys(DB.issued[WID]||{}).forEach(k=>{const t=DB.issued[WID][k];
@@ -235,11 +233,11 @@ async function faultProcess(){const fk=document.querySelector('input[name=fk]:ch
  if(!f){hide('dlgFault');return;}
  const fmText={ok:'票面完好',blur:'票面不清',cut:'切纸错误',white:'印出白版'}[fm];
  if(fk==='not'){S.fault=null;hide('dlgFault');msg('i','票未制出: 票号保留，请按 印票[N] 重印。');return;}
- const ps=[];
- if(fk==='blank')for(let i=0;i<2;i++)ps.push(pushVoid(WID,{book:tno(W.prefix,W.cur+i),print:tno(W.prefix,W.cur+i),reason:'拖白作废',ts:Date.now(),clerk:ST0.uidNo}));
- await Promise.all(ps);if(fk==='blank')await wSet(Object.assign({},W,{cur:W.cur+2}));
- if(fm!=='ok'){await pushVoid(WID,{book:tno(W.prefix,W.cur),print:tno(W.prefix,W.cur),reason:fmText+'作废',ts:Date.now(),clerk:ST0.uidNo});
-  await wSet(Object.assign({},W,{cur:W.cur+1}));}
+ if(fk==='blank'){const s=await allocNumbers(WID,2);const ps=[];
+  for(let i=0;i<2;i++)ps.push(pushVoid(WID,{book:tno(W.prefix,s+i),print:tno(W.prefix,s+i),reason:'拖白作废',ts:Date.now(),clerk:ST0.uidNo}));
+  await Promise.all(ps);}
+ if(fm!=='ok'){const s=await allocNumbers(WID,1);
+  await pushVoid(WID,{book:tno(W.prefix,s),print:tno(W.prefix,s),reason:fmText+'作废',ts:Date.now(),clerk:ST0.uidNo});}
  S.last=await issueRow(f.row);S.fault=null;hide('dlgFault');render();resp();beep('print');openPrint();}
 $('fqDo').onclick=faultProcess;$('fqHelp').onclick=()=>msg('i','H/Z/K 故障情况 · 1-4 票面情况 · J 处理 · F 返回');
 function openRoll(){$('rlTitle').textContent=parseInt(W.no,10)+'号窗口更换票卷';const d=new Date();
@@ -248,20 +246,24 @@ function doRoll(){const v=($('rlSerial').value||'').trim().toUpperCase();if(!/^[
  wSet(Object.assign({},W,{prefix:v[0],cur:parseInt(v.slice(1),10),rollStart:parseInt(v.slice(1),10)})).then(()=>{
   hide('dlgRoll');render();resp();audit('换卷',v);msg('i','换卷成功，新卷首号为'+v+'，张数100张!');});}
 $('rlDo').onclick=doRoll;
-$('pwDo').onclick=()=>{const cred=firebase.auth.EmailAuthProvider.credential(ST0.user.email,$('pwOld').value);
- ST0.user.reauthenticateWithCredential(cred).then(()=>ST0.user.updatePassword($('pwNew').value)).then(()=>{
+$('pwDo').onclick=()=>{const nw=$('pwNew').value;
+ if(!nw||nw!==$('pwNew2').value){beep('err');msg('i','新密码为空或两次不一致。');return;}
+ const cred=firebase.auth.EmailAuthProvider.credential(ST0.user.email,$('pwOld').value);
+ ST0.user.reauthenticateWithCredential(cred).then(()=>ST0.user.updatePassword(nw)).then(()=>{
   hide('dlgPw');beep('ok');msg('i','密码已变更。');
- }).catch(e=>{beep('err');msg('i',e.code==='auth/wrong-password'?'原密码错误。':'新密码为空或两次不一致。');});};
+ }).catch(e=>{beep('err');msg('i',e.code==='auth/wrong-password'?'原密码错误。':e.message);});};
+/* 主管授权：secondary app 验证，不破坏当前登入 */
 function needAuth(why,cb){S.authCB=cb;$('auWhy').textContent=why;$('auUid').value='';$('auPw').value='';show('dlgAuth');$('auUid').focus();}
-$('auOk').onclick=()=>{const no=$('auUid').value.trim();
- firebase.auth().signInWithEmailAndPassword(no+'@trs.sim',$('auPw').value).catch(()=>{
-  return firebase.database().ref('trs/clerks').once('value').then(s=>{
-   let found=null;s.forEach(c=>{const v=c.val();if(v.uidNo===no&&v.role==='admin')found=c.key;});
-   if(!found)throw new Error('NO');return firebase.auth().currentUser;});
- }).then(()=>{beep('err');msg('i','主管授权需独立登入，已简化为校验工号角色。');}).catch(()=>{beep('err');msg('i','主管工号或密码错误。');});
- firebase.database().ref('trs/clerks').once('value').then(s=>{let key=null;s.forEach(c=>{const v=c.val();if(v.uidNo===no&&v.role==='admin'&&v.status==='approved')key=c.key;});
-  if(!key){beep('err');msg('i','主管工号或密码错误。');return;}
-  hide('dlgAuth');const cb=S.authCB;S.authCB=null;beep('ok');audit('主管授权',no);cb&&cb();});};
+$('auOk').onclick=()=>{const no=$('auUid').value.trim(),pw=$('auPw').value;
+ if(!no||!pw){beep('err');msg('i','请输入主管工号与密码。');return;}
+ const sec=secApp('sup');
+ sec.auth().signInWithEmailAndPassword(no+'@trs.sim',pw).then(async cred=>{
+  const snap=await sec.database().ref('trs/clerks/'+cred.user.uid).once('value');
+  const v=snap.val()||{};
+  await sec.auth().signOut().catch(()=>{});
+  if(v.role!=='admin'||v.status!=='approved'){beep('err');msg('i','该工号无主管权限。');return;}
+  hide('dlgAuth');const cb=S.authCB;S.authCB=null;beep('ok');audit('主管授权',no);cb&&cb();
+ }).catch(()=>{beep('err');msg('i','主管工号或密码错误。');});};
 function openVisa(){$('vsId').value='';$('vsB').innerHTML='';$('vsTarget').textContent=$('f2').value||'—';$('vsNote').textContent='';S.vsSel=-1;S.vsList=[];
  show('dlgVisa');$('vsId').focus();}
 function searchOrders(idVal){const out=[];for(const wid in DB.issued)Object.keys(DB.issued[wid]).forEach(k=>{
@@ -371,13 +373,13 @@ document.addEventListener('keydown',e=>{
  if(k==='n')doPrint();if(k==='e')doCancel();if(k==='r')openSeat();if(k==='p')openPrint();});
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>{hide(b.dataset.close);focusGrid();});
 $('snd').onclick=()=>setMuted(!muted);setMuted(muted);
-function openShift(){$('shAcc').textContent=ymd(new Date());$('shWork').textContent=ymd(new Date());setRadio('sh',W?W.shift:'白班');show('dlgShift');leaveInput();}
+function openShift(){if(!W)return;$('shAcc').textContent=ymd(new Date());$('shWork').textContent=ymd(new Date());setRadio('sh',W.shift||'白班');show('dlgShift');leaveInput();}
 $('shOk').onclick=()=>{const v=document.querySelector('input[name=sh]:checked').value;
  wSet(Object.assign({},W,{shift:v})).then(()=>{sessionStorage.setItem('trs.shift.'+WID,ymd(new Date()));hide('dlgShift');render();resp();beep('ok');audit('开班',v);focusGrid();});};
 $('f1').value=ymd(new Date());
 setInterval(()=>{const d=new Date();$('clock').textContent=ymd(d)+' '+hm(d)+':'+pad(d.getSeconds(),2);
  if(!$('dlgShift').hidden)$('shNow').textContent=hm(d)+':'+pad(d.getSeconds(),2);
- if(W&&S.ready){W.hb=Date.now();R('windows/'+WID+'/hb').set(W.hb);
+ if(W&&S.ready){R('windows/'+WID+'/hb').set(Date.now());
   const end=W.shift==='白班'?(W.dayEnd||'16:00'):(W.nightEnd||'00:00');
   if(hm(d)===end&&S.forcedDone!==end&&ctx()==='main'){S.forcedDone=end;msg('i','结账时间已到，请结账交班!','ok',()=>openSettle(true));}}},1000);
 kbInit();render();resp();
