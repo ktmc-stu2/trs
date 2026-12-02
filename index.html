@@ -4,98 +4,95 @@
 <style>#cssFail{display:none;position:fixed;top:0;left:0;right:0;background:#a03030;color:#fff;padding:8px 14px;font:14px Arial,"SimSun";z-index:999}</style>
 </head><body>
 <div id="cssFail">样式表 css/retro.css 载入失败：请确认档案位于 css/retro.css。</div>
-<div class="win loginwin">
- <div class="titlebar"><span class="ticon">▣</span><span class="tt">登录</span><span class="wbtns"><b class="x" id="lgX">✕</b></span></div>
- <svg class="scene" viewBox="0 0 1010 600" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-  <defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b8cfe0"/><stop offset="1" stop-color="#e6ecee"/></linearGradient>
-   <linearGradient id="water" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8fa3a8"/><stop offset="1" stop-color="#6f8589"/></linearGradient></defs>
-  <rect width="1010" height="600" fill="url(#sky)"/>
-  <polygon points="0,240 120,120 260,220 380,90 520,230 640,140 780,240 900,150 1010,230 1010,600 0,600" fill="#8a7a68"/>
-  <polygon points="0,300 160,200 320,300 470,210 640,310 820,220 1010,310 1010,600 0,600" fill="#6f6050"/>
-  <rect y="430" width="1010" height="170" fill="url(#water)"/>
-  <polygon points="0,430 200,400 420,436 700,404 1010,436 1010,600 0,600" fill="#7a6a52" opacity=".55"/>
-  <path d="M60,430 Q505,60 950,430" fill="none" stroke="#e8e8e8" stroke-width="16"/>
-  <path d="M60,430 Q505,90 950,430" fill="none" stroke="#c8c8c8" stroke-width="6"/>
-  <rect x="40" y="424" width="930" height="14" fill="#d8d8d8"/>
-  <g stroke="#b0b0b0" stroke-width="6"><line x1="140" y1="438" x2="140" y2="470"/><line x1="260" y1="438" x2="260" y2="478"/><line x1="380" y1="438" x2="380" y2="484"/><line x1="505" y1="438" x2="505" y2="486"/><line x1="630" y1="438" x2="630" y2="484"/><line x1="750" y1="438" x2="750" y2="478"/><line x1="870" y1="438" x2="870" y2="470"/></g>
-  <g><rect x="70" y="404" width="46" height="20" fill="#2a7ab0"/><rect x="118" y="406" width="34" height="18" fill="#3a3a3a"/><rect x="154" y="406" width="34" height="18" fill="#3a3a3a"/><rect x="190" y="406" width="34" height="18" fill="#3a3a3a"/><rect x="226" y="406" width="34" height="18" fill="#3a3a3a"/><rect x="262" y="406" width="34" height="18" fill="#3a3a3a"/><rect x="298" y="406" width="34" height="18" fill="#3a3a3a"/><rect x="334" y="406" width="34" height="18" fill="#8a3030"/></g>
- </svg>
- <div class="logo-tiles"><span>售</span><span>票</span><span>窗</span><span>口</span></div>
- <div class="strs"><h1>sTRS v5.0</h1><p>本软件仅供学习交流使用</p></div>
- <div class="lgnext"><span>下一张票号</span><span class="box" id="lgNext"></span></div>
- <div class="lgform">
-  <label for="lgUid">工号[ G ]</label><input id="lgUid" autocomplete="off">
-  <label for="lgName">姓名</label><input id="lgName" readonly>
-  <label for="lgPw">密码[ M ]</label><input id="lgPw" type="password">
+<div class="win" style="width:470px;max-width:96vw">
+ <div class="titlebar"><span class="ticon">▣</span><span class="tt">登录 — 售票窗口</span><span class="wbtns"><b>—</b><b>□</b><b class="x" id="lgX">✕</b></span></div>
+ <div class="menubar"><span class="mi" id="mHelp">帮助[ B ]</span><button class="sndBtn" id="snd">🔊 声音</button><span id="clock"></span></div>
+ <div class="dbody">
+  <div class="frm" style="max-width:360px;margin:0 auto">
+   <label for="lgUid">工号[G]</label><input id="lgUid" autocomplete="off">
+   <label for="lgName">姓名</label><input id="lgName" readonly>
+   <label for="lgPw">密码[M]</label><input id="lgPw" type="password" disabled>
+   <label for="lgStat">状态</label><input id="lgStat" readonly>
+  </div>
+  <div class="center" style="margin:14px 0 6px"><div style="font-size:12px;color:var(--mid);font-weight:700">下一张票号</div>
+   <span class="bignum" id="lgNext"></span></div>
+  <div class="btns"><button class="pri" id="lgBtn" disabled>登录[L]</button><button id="lgQuit">退出[Q]</button></div>
+  <p style="font-size:12px;color:var(--mid);text-align:center;margin:12px 0 4px" id="lgHint">输入工号后按 Enter 载入姓名/状态，再输入密码。</p>
  </div>
- <div class="lgbtns"><button id="lgBtn">登录[L]</button><button id="lgQuit">退出[Q]</button></div>
- <div class="dlg narrow" id="dlgShift" hidden><div class="dtitle">班次选定 <button class="dx" id="shX">✕</button></div>
-  <div class="dbody"><div class="shgrid">
-   <fieldset><legend>班次选择</legend>
-    <label style="display:block;margin:8px 0"><input type="radio" name="sh" value="夜班" checked>夜班 [2]</label>
-    <label style="display:block;margin:8px 0"><input type="radio" name="sh" value="白班">白班 [3]</label></fieldset>
-   <div>
-    <div class="btns" style="justify-content:flex-start;margin-bottom:12px"><button id="shOk">确定[Q]</button></div>
-    <div class="line"><span class="bl">记账日期</span><span class="bluebox" id="shAcc"></span></div>
-    <div class="line"><span class="bl">上班日期</span><span class="bluebox" id="shWork"></span></div>
-    <div class="line"><span class="bl">当前时间</span><span class="bluebox" id="shNow"></span></div>
-   </div></div></div></div>
- <div class="dlg small" id="msgbox" hidden><div class="dtitle">提示 <button class="dx" id="mbX">✕</button></div>
-  <div class="dbody mbox"><span class="micon">ⓘ</span><span class="mtext" id="mbText"></span><div class="btns" id="mbBtns"></div></div></div>
 </div>
+<div class="dlg narrow" id="dlgShift" hidden><div class="dtitle">班次选定 <button class="dx" id="shX">✕</button></div>
+ <div class="dbody"><div class="shgrid">
+  <fieldset><legend>班次选择</legend>
+   <label style="display:block;margin:8px 0"><input type="radio" name="sh" value="夜班" checked>夜班 [2]</label>
+   <label style="display:block;margin:8px 0"><input type="radio" name="sh" value="白班">白班 [3]</label></fieldset>
+  <div><div class="btns" style="justify-content:flex-start;margin-bottom:12px"><button id="shOk">确定[Q]</button></div>
+   <div class="line"><span class="bl">记账日期</span><span class="bluebox" id="shAcc"></span></div>
+   <div class="line"><span class="bl">上班日期</span><span class="bluebox" id="shWork"></span></div>
+   <div class="line"><span class="bl">当前时间</span><span class="bluebox" id="shNow"></span></div></div></div></div></div>
+<div class="dlg small" id="msgbox" hidden><div class="dtitle">提示 <button class="dx" id="mbX">✕</button></div>
+ <div class="dbody mbox"><span class="micon">ⓘ</span><span class="mtext" id="mbText"></span><div class="btns" id="mbBtns"></div></div></div>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 <script src="js/config.js"></script><script src="js/auth.js"></script><script src="js/db.js"></script>
 <script>
-let probeV=null,logged=false;
+let logged=false;
 function msg(t){$('mbText').textContent=t;const b=document.createElement('button');b.textContent='确定';b.onclick=()=>$('msgbox').hidden=true;
  $('mbBtns').innerHTML='';$('mbBtns').appendChild(b);$('msgbox').hidden=false;beep('err');}
 $('mbX').onclick=()=>$('msgbox').hidden=true;
-$('snd')&&($('snd').onclick=()=>setMuted(!muted));setMuted(muted);
-if(!AU.ok)msg('尚未设定 Firebase：请把 js/config.js 的占位换成 Console 的 config。');
+$('snd').onclick=()=>setMuted(!muted);setMuted(muted);
+if(!AU.ok){$('lgHint').textContent='尚未设定 Firebase：请把 js/config.js 的占位换成 Console 的 config。';$('lgStat').value='未连线';}
 function accDate(shift){const d=new Date();if(shift==='夜班')d.setDate(d.getDate()+1);return d.getFullYear()+'/'+pad(d.getMonth()+1,2)+'/'+pad(d.getDate(),2);}
-function paintShift(){$('shAcc').textContent=accDate(document.querySelector('input[name=sh]:checked').value);
+function paintShift(){$('shAcc').textContent=accDate(document.querySelector('#dlgShift input[name=sh]:checked').value);
  $('shWork').textContent=ymd(new Date()).replace(/(\d{4})(\d{2})(\d{2})/,'$1/$2/$3');}
-document.querySelectorAll('input[name=sh]').forEach(r=>r.onchange=paintShift);
-setInterval(()=>{$('shNow').textContent=hm(new Date())+':'+pad(new Date().getSeconds(),2);},1000);
+document.querySelectorAll('#dlgShift input[name=sh]').forEach(r=>r.onchange=paintShift);
+setInterval(()=>{const d=new Date();$('clock').textContent=ymd(d)+' '+hm(d)+':'+pad(d.getSeconds(),2);
+ if(!$('dlgShift').hidden)$('shNow').textContent=hm(d)+':'+pad(d.getSeconds(),2);},1000);
 function doProbe(){const no=$('lgUid').value.trim();if(!no||!AU.ok)return;
- firebase.database().ref('trs/publicIndex/'+no).once('value').then(s=>{probeV=s.val()||null;
-  if(probeV&&probeV.next)$('lgNext').textContent=probeV.next;}).catch(()=>{});}
-$('lgUid').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();doProbe();$('lgPw').focus();}});
+ $('lgName').value='载入中…';$('lgStat').value='载入中…';beep('key');
+ firebase.database().ref('trs/publicIndex/'+no).once('value').then(s=>{const v=s.val();
+  $('lgPw').disabled=false;$('lgBtn').disabled=false;
+  if(v){$('lgName').value=v.name||'';$('lgStat').value=v.label||'';$('lgNext').textContent=v.next||'';
+   $('lgHint').textContent='摘要已载入：'+(v.station||'')+' '+ (v.win||'')+'号窗口。请输入密码后登录。';}
+  else{$('lgName').value='';$('lgStat').value='无公开摘要';
+   $('lgHint').textContent='查无公开摘要：仍可直接输入密码登入（管理员开启管理台后会自动修补）。';}
+  $('lgPw').focus();
+ }).catch(e=>{$('lgName').value='';$('lgStat').value='读取失败';$('lgPw').disabled=false;$('lgBtn').disabled=false;
+  $('lgHint').textContent='摘要读取失败：'+(e&&e.code||e);$('lgPw').focus();});}
+$('lgUid').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();doProbe();}});
 function doLogin(){if(!AU.ok){msg('请先设定 config.js。');return;}
  const no=$('lgUid').value.trim();if(!no){msg('请输入工号。');return;}
- AU.login(no,$('lgPw').value).then(()=>{beep('ok');}).catch(e=>{beep('err');
+ if($('lgPw').disabled){doProbe();return;}
+ AU.login(no,$('lgPw').value).then(()=>beep('ok')).catch(e=>{beep('err');
   msg((e.code==='auth/wrong-password'||e.code==='auth/invalid-credential')?'密码错误。':(e.code==='auth/user-not-found'?'工号不存在。':e.message));});}
 $('lgBtn').onclick=doLogin;
 $('lgQuit').onclick=()=>{AU.signOut().catch(()=>{});location.reload();};
 $('lgX').onclick=()=>msg('请使用 退出[Q]。');
 $('shX').onclick=()=>AU.signOut().then(()=>location.reload());
-$('shOk').onclick=()=>{const v=document.querySelector('input[name=sh]:checked').value;
- sessionStorage.setItem('trs.shift.'+(probeV&&probeV.winId||'pending'),v);
+$('shOk').onclick=()=>{const v=document.querySelector('#dlgShift input[name=sh]:checked').value;
  sessionStorage.setItem('trs.shiftVal',v);beep('ok');
  location.href=(AU.role==='admin')?'admin.html':'counter.html';};
+$('mHelp').onclick=()=>msg('工号[G] · Enter 载入摘要 · 密码[M] · 登录[L] · 退出[Q]。窗口/车站由本机绑定决定。');
 AU.start(st=>{
  if(!st||!st.user)return;
- if(!st.profile){msg('查无帐户档案。');AU.signOut();return;}
- if(st.status==='pending'||!st.approved){msg('帐户状态：'+(st.profile.status||'待批准')+'，请联系管理员批准。');AU.signOut();return;}
+ if(!st.profile){msg('查无帐户档案：请联系管理员。');AU.signOut();return;}
+ if(!st.approved){msg('帐户状态：'+(st.profile.status||'待批准')+'，请联系管理员批准。');AU.signOut();return;}
  if(st.role==='admin'){location.href='admin.html';return;}
  if(logged)return;logged=true;
- $('lgUid').type='password';$('lgUid').classList.add('pink');
- $('lgName').classList.add('pink');
- $('lgName').value=(st.profile.bureau||'')+ (st.profile.stationName||'')+'站';
- $('lgNext').textContent=st.profile.nextNo||$('lgNext').textContent||'';
- paintShift();$('shNow').textContent=hm(new Date())+':'+pad(new Date().getSeconds(),2);
- $('dlgShift').hidden=false;});
+ $('lgUid').type='password';$('lgUid').classList.add('pink');$('lgName').classList.add('pink');
+ $('lgName').value=(st.profile.bureau||'')+(st.profile.stationName||'')+'站';
+ $('lgNext').textContent=st.profile.nextNo||'';
+ paintShift();$('dlgShift').hidden=false;});
 document.addEventListener('keydown',e=>{if(!$('msgbox').hidden){if(e.key==='Enter'||e.key==='Escape')$('mbX').click();return;}
  if(!$('dlgShift').hidden){const k=e.key.toLowerCase();
-  if(k==='2'){document.querySelector('input[name=sh][value=夜班]').checked=true;paintShift();}
-  if(k==='3'){document.querySelector('input[name=sh][value=白班]').checked=true;paintShift();}
+  if(k==='2'){document.querySelector('#dlgShift input[name=sh][value=夜班]').checked=true;paintShift();}
+  if(k==='3'){document.querySelector('#dlgShift input[name=sh][value=白班]').checked=true;paintShift();}
   if(k==='q'||e.key==='Enter')$('shOk').click();return;}
  const k=e.key.toLowerCase();
  if(k==='g'){$('lgUid').focus();e.preventDefault();}
- if(k==='m'){$('lgPw').focus();e.preventDefault();}
- if(k==='l')doLogin();if(k==='q')$('lgQuit').click();
+ if(k==='m'&&!$('lgPw').disabled){$('lgPw').focus();e.preventDefault();}
+ if(k==='l'&&!$('lgBtn').disabled)doLogin();
+ if(k==='q')$('lgQuit').click();
  if(e.key==='Enter'&&document.activeElement===$('lgPw'))doLogin();});
-kbInit();
+kbInit();$('lgUid').focus();
 </script></body></html>
