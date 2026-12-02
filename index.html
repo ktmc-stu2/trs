@@ -3,7 +3,7 @@
 <link rel="stylesheet" href="css/retro.css" onerror="document.getElementById('cssFail').style.display='block'">
 <style>#cssFail{display:none;position:fixed;top:0;left:0;right:0;background:#a03030;color:#fff;padding:8px 14px;font:14px Arial,"SimSun";z-index:999}</style>
 </head><body>
-<div id="cssFail">样式表 css/retro.css 载入失败：请确认档案位于 public/css/retro.css 且已随站点部署。</div>
+<div id="cssFail">样式表 css/retro.css 载入失败：请确认档案位于 css/retro.css 且已随站点部署。</div>
 <div class="win loginwin">
  <div class="titlebar"><span class="ticon">▣</span><span class="tt">售票窗口</span><span class="wbtns"><b>—</b><b>□</b><b class="x" id="lgX">✕</b></span></div>
  <div class="menubar"><span class="mi" id="mHelp">帮助[ B ]</span><button class="sndBtn" id="snd">🔊 声音</button><span id="clock"></span></div>
@@ -29,12 +29,11 @@ function msg(t){$('mbText').textContent=t;const b=document.createElement('button
  $('mbBtns').innerHTML='';$('mbBtns').appendChild(b);$('msgbox').hidden=false;beep('err');}
 $('mbX').onclick=()=>$('msgbox').hidden=true;
 $('snd').onclick=()=>setMuted(!muted);setMuted(muted);
-if(!AU.ok){$('lgHint').textContent='尚未设定 Firebase：请把 public/js/config.js 的 PASTE_ 占位换成 Console 的 config。';$('lgStat').value='未连线';}
-let probe=null;
-function resolve(){const no=$('lgUid').value.trim();$('lgName').value='';$('lgStat').value='';$('lgNext').textContent='——————';probe=null;
+if(!AU.ok){$('lgHint').textContent='尚未设定 Firebase：请把 js/config.js 的 PASTE_ 占位换成 Console 的 config。';$('lgStat').value='未连线';}
+function resolve(){const no=$('lgUid').value.trim();$('lgName').value='';$('lgStat').value='';$('lgNext').textContent='——————';
  if(!no||!AU.ok)return;
  firebase.database().ref('trs/publicIndex/'+no).once('value').then(s=>{
-  const v=s.val();if(!v)return;$('lgName').value=v.name||'';$('lgStat').value=v.label||'';probe=v;
+  const v=s.val();if(!v)return;$('lgName').value=v.name||'';$('lgStat').value=v.label||'';
   $('lgNext').textContent=v.next||'——————';
   $('lgMeta').innerHTML='车站 <b>'+esc(v.station||'')+'</b> · 窗口 <b>'+esc(v.win||'')+'</b><br>售票处 '+esc(v.office||'')+' · 角色 '+esc(v.role||'')+'<br>资料节点受规则保护，仅显示公开摘要。';
  }).catch(()=>{});}
@@ -51,7 +50,7 @@ AU.start(st=>{
  if(st&&st.user){$('authbar').hidden=false;$('abRole').textContent=st.role==='admin'?'管理员':'售票员';$('abMail').textContent=st.user.email;
   $('abOut').onclick=()=>AU.signOut();
   if(st.approved){location.href=st.role==='admin'?'admin.html':'counter.html';return;}
-  $('lgStat').value=st.profile?({pending:'待批准',rejected:'已拒绝'}[st.profile.status]||st.status):'无档案';
+  $('lgStat').value=st.profile?({pending:'待批准',revoked:'已停用',rejected:'已拒绝'}[st.profile.status]||st.profile.status):'无档案';
   $('lgHint').textContent='帐户未获批准：请联系管理员在管理台批准。';}
 });
 document.addEventListener('keydown',e=>{if(!$('msgbox').hidden){if(e.key==='Enter'||e.key==='Escape')$('mbX').click();return;}
