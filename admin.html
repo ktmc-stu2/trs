@@ -1,75 +1,66 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>售票系统模拟 · 管理台</title><link rel="stylesheet" href="css/retro.css"></head>
 <body><div class="win adm">
- <div class="titlebar"><span class="ticon">▣</span><span class="tt" id="adTitle">售票系统模拟 · 管理台</span>
-  <span class="wbtns"><b>—</b><b>□</b><b class="x" id="adExit">✕</b></span></div>
- <div class="menubar"><span class="mi" id="adPortal">登录页[ P ]</span><span class="mi" id="adCounter">售票终端[ C ]</span>
-  <button class="sndBtn" id="snd">🔊 声音</button><span id="clock"></span></div>
- <div class="shell">
-  <aside class="rail">
-   <div class="grp">控制台</div><button data-s="ov" class="on">概览</button>
-   <div class="grp">管理</div>
-   <button data-s="stn">车站管理</button><button data-s="win">窗口管理</button>
-   <button data-s="usr">用户管理</button><button data-s="trn">车次票价</button>
-   <button data-s="design">票面设计器</button>
-   <div class="grp">系统</div><button data-s="set">系统设置</button>
-  </aside>
-  <main class="main">
-   <section id="s-ov"><div class="ovc" id="ovK"></div>
-    <div class="card"><h3>窗口状态</h3><div class="gridwrap" style="height:220px;margin:0"><table class="gt"><thead><tr><th>车站</th><th>窗口</th><th>售票员</th><th>班次</th><th>下一张票号</th><th>今日已制</th><th>废票</th><th>状态</th></tr></thead><tbody id="ovW"></tbody></table></div></div>
-    <div class="card"><h3>最近结账</h3><div class="gridwrap" style="height:200px;margin:0"><table class="gt"><thead><tr><th>车站/窗口</th><th>统计日</th><th>始票号</th><th>止票号</th><th>现金</th><th>非现金</th><th>总计</th><th>操作员</th></tr></thead><tbody id="ovS"></tbody></table></div></div></section>
-   <section id="s-stn" hidden><div class="card"><h3>车站管理</h3>
-    <div class="toolbar"><input type="search" id="stnQ" placeholder="搜索站名 / 电报码 / 拼音"><button class="pri" id="stnAdd">新增车站</button></div>
-    <div class="gridwrap" style="height:300px;margin:0"><table class="gt"><thead><tr><th data-k="name">站名</th><th data-k="code">电报码</th><th data-k="pinyin">拼音码</th><th data-k="office">售票处代码</th><th>窗口数</th><th data-k="on">状态</th><th>操作</th></tr></thead><tbody id="stnB"></tbody></table></div></div></section>
-   <section id="s-win" hidden><div class="card"><h3>窗口管理</h3>
-    <div class="toolbar"><input type="search" id="winQ" placeholder="搜索窗口号 / 车站"><button class="pri" id="winAdd">新增窗口</button></div>
-    <div class="gridwrap" style="height:340px;margin:0"><table class="gt"><thead><tr><th data-k="no">窗口号</th><th data-k="stationId">车站</th><th data-k="cur">票卷当前号</th><th data-k="dayEnd">白班止</th><th data-k="nightEnd">夜班止</th><th data-k="on">状态</th><th>操作</th></tr></thead><tbody id="winB"></tbody></table></div></div></section>
-   <section id="s-usr" hidden><div class="card"><h3>用户管理（工号决定车站/窗口）</h3>
-    <div class="toolbar"><input type="search" id="usrQ" placeholder="搜索工号 / 姓名 / 车站"><select id="usrRole"><option value="">全部角色</option><option value="admin">管理员</option><option value="clerk">售票员</option></select>
-     <button class="pri" id="usrAdd">新增用户</button><button id="usrBulkOff">批量停用</button><button class="dgr" id="usrBulkDel">批量删除</button></div>
-    <div class="gridwrap" style="height:340px;margin:0"><table class="gt"><thead><tr><th><input type="checkbox" id="usrAll"></th><th data-k="uid">工号</th><th data-k="name">姓名</th><th data-k="role">角色</th><th data-k="stationId">车站</th><th data-k="winId">窗口</th><th data-k="on">状态</th><th>操作</th></tr></thead><tbody id="usrB"></tbody></table></div></div></section>
-   <section id="s-trn" hidden><div class="card"><h3>车次票价管理</h3>
-    <div class="toolbar"><input type="search" id="trnQ" placeholder="搜索车次 / 发站 / 到站"><button class="pri" id="trnAdd">新增车次</button></div>
-    <div class="gridwrap" style="height:340px;margin:0"><table class="gt"><thead><tr><th data-k="code">车次</th><th data-k="from">发站</th><th data-k="to">到站</th><th data-k="dep">开点</th><th data-k="arr">到点</th><th data-k="cls">席别</th><th data-k="price">票价</th><th>操作</th></tr></thead><tbody id="trnB"></tbody></table></div></div></section>
-   <section id="s-design" hidden><div class="card"><h3>票面设计器 · 画布拖拽 · 本地打印生效</h3>
-    <div class="dz"><div class="dzstage" id="dzStage"><div id="dzPaper"></div></div>
-     <div class="dzctl">
-      <h4>纸张 / 视图</h4>
-      <div class="row"><label>纸张</label><select id="dzPaperSel"><option value="80x55">80×55mm</option><option value="80x80">80×80mm</option><option value="58x40">58×40mm</option></select></div>
-      <div class="row"><label>缩放</label><input type="range" id="dzZoom" min="0.6" max="3" step="0.2" value="1.4" style="flex:1"><span id="dzZoomV">1.4×</span></div>
-      <div class="row"><label>网格</label><button class="tgl on" id="dzGrid">显示</button><label>示例</label><select id="dzSample"></select></div>
-      <h4>元素（拖拽排序=叠放）</h4><ul id="dzList"></ul>
-      <div class="row"><button id="dzAddText">+文本</button><button id="dzAddField">+字段</button><button id="dzAddBar">+条码</button><button class="dgr" id="dzDel">删除</button></div>
-      <h4>属性</h4>
-      <div class="row"><label>类型</label><select id="pType"><option value="text">文本</option><option value="field">字段</option><option value="bar">条码</option></select></div>
-      <div class="row"><label>绑定</label><select id="pBind"><option value="station">车站</option><option value="no">票号</option><option value="train">车次</option><option value="from">发站</option><option value="to">到站</option><option value="date">日期</option><option value="dep">开点</option><option value="cls">席别</option><option value="price">票价</option><option value="kind">票种</option></select></div>
-      <div class="row"><label>文本</label><input type="text" id="pText"></div>
-      <div class="row"><label>字体</label><select id="pFont"></select></div>
-      <div class="row"><label>上传字体</label><input type="file" id="pUpload" accept=".ttf,.otf,.woff,.woff2"></div>
-      <div class="row"><label>字号mm</label><input type="number" id="pSize" step="0.2" min="1" max="20"><label>颜色</label><input type="color" id="pColor" value="#000000"></div>
-      <div class="row"><label>加粗</label><button class="tgl" id="pBold">B</button><label>斜体</label><button class="tgl" id="pItal">I</button></div>
-      <div class="row"><label>对齐</label><select id="pAlign"><option value="left">左</option><option value="center">中</option><option value="right">右</option></select></div>
-      <div class="row"><label>X mm</label><input type="number" id="pX" step="0.5"><label>Y mm</label><input type="number" id="pY" step="0.5"></div>
-      <div class="row"><label>宽 mm</label><input type="number" id="pW" step="0.5" min="2"></div>
-      <h4>布局</h4>
-      <div class="row"><button id="dzReset">恢复默认</button><button id="dzExport">导出JSON</button><button class="pri" id="dzTest">试印</button></div>
-     </div></div></div></section>
-   <section id="s-set" hidden><div class="card"><h3>系统设置</h3>
-    <div class="frm" style="max-width:520px">
-     <label>系统名称</label><input id="stName">
-     <label>制票故障率</label><input type="range" id="stFault" min="0" max="0.6" step="0.05"><span id="stFaultV" class="pill"></span>
-     <label>响应下限ms</label><input type="number" id="stRmin" min="50" max="900">
-     <label>响应上限ms</label><input type="number" id="stRmax" min="60" max="1200">
-     <label>声音默认</label><button class="tgl" id="stSound">开</button>
-     <label>登录公告</label><textarea id="stAnn" rows="3"></textarea></div>
-    <div class="btns" style="margin-top:12px;justify-content:flex-start"><button class="pri" id="stSave">保存设置</button><button class="dgr" id="stReset">重置全部数据</button></div></div></section>
-  </main></div></div>
+ <div class="titlebar"><span class="ticon">▣</span><span class="tt" id="adTitle">售票系统模拟 · 管理台</span><span class="wbtns"><b>—</b><b>□</b><b class="x" id="adExit">✕</b></span></div>
+ <div class="menubar"><span class="mi" id="adPortal">登录页[ P ]</span><span class="mi" id="adCounter">售票终端[ C ]</span><button class="sndBtn" id="snd">🔊 声音</button><span id="clock"></span></div>
+ <div class="shell"><aside class="rail">
+  <div class="grp">控制台</div><button data-s="ov" class="on">概览</button>
+  <div class="grp">管理</div><button data-s="stn">车站管理</button><button data-s="win">窗口管理</button><button data-s="usr">用户管理</button>
+  <button data-s="trn">车次票价</button><button data-s="design">票面设计器</button><button data-s="log">操作日志</button>
+  <div class="grp">系统</div><button data-s="set">系统设置</button></aside>
+ <main class="main">
+  <section id="s-ov"><div class="ovc" id="ovK"></div>
+   <div class="card"><h3>窗口状态</h3><div class="gridwrap" style="height:210px;margin:0"><table class="gt"><thead><tr><th>车站</th><th>窗口</th><th>售票员</th><th>班次</th><th>下一张票号</th><th>今日已制</th><th>废票</th><th>状态</th></tr></thead><tbody id="ovW"></tbody></table></div></div>
+   <div class="card"><h3>最近结账</h3><div class="gridwrap" style="height:190px;margin:0"><table class="gt"><thead><tr><th>车站/窗口</th><th>统计日</th><th>始票号</th><th>止票号</th><th>现金</th><th>非现金</th><th>总计</th><th>操作员</th></tr></thead><tbody id="ovS"></tbody></table></div></div></section>
+  <section id="s-stn" hidden><div class="card"><h3>车站管理</h3>
+   <div class="toolbar"><input type="search" id="stnQ" placeholder="搜索站名 / 电报码 / 拼音"><button class="pri" id="stnAdd">新增车站</button></div>
+   <div class="gridwrap" style="height:300px;margin:0"><table class="gt"><thead><tr><th data-k="name">站名</th><th data-k="code">电报码</th><th data-k="pinyin">拼音码</th><th data-k="office">售票处代码</th><th>窗口数</th><th data-k="on">状态</th><th>操作</th></tr></thead><tbody id="stnB"></tbody></table></div></div></section>
+  <section id="s-win" hidden><div class="card"><h3>窗口管理</h3>
+   <div class="toolbar"><input type="search" id="winQ" placeholder="搜索窗口号 / 车站"><button class="pri" id="winAdd">新增窗口</button></div>
+   <div class="gridwrap" style="height:340px;margin:0"><table class="gt"><thead><tr><th data-k="no">窗口号</th><th data-k="stationId">车站</th><th data-k="cur">票卷当前号</th><th data-k="dayEnd">白班止</th><th data-k="nightEnd">夜班止</th><th data-k="on">状态</th><th>操作</th></tr></thead><tbody id="winB"></tbody></table></div></div></section>
+  <section id="s-usr" hidden><div class="card"><h3>用户管理（工号决定车站/窗口）</h3>
+   <div class="toolbar"><input type="search" id="usrQ" placeholder="搜索工号 / 姓名 / 车站"><select id="usrRole"><option value="">全部角色</option><option value="admin">管理员</option><option value="clerk">售票员</option></select>
+    <button class="pri" id="usrAdd">新增用户</button><button id="usrBulkOff">批量停用</button><button class="dgr" id="usrBulkDel">批量删除</button></div>
+   <div class="gridwrap" style="height:340px;margin:0"><table class="gt"><thead><tr><th><input type="checkbox" id="usrAll"></th><th data-k="uid">工号</th><th data-k="name">姓名</th><th data-k="role">角色</th><th data-k="stationId">车站</th><th data-k="winId">窗口</th><th data-k="on">状态</th><th>操作</th></tr></thead><tbody id="usrB"></tbody></table></div></div></section>
+  <section id="s-trn" hidden><div class="card"><h3>车次票价管理</h3>
+   <div class="toolbar"><input type="search" id="trnQ" placeholder="搜索车次 / 发站 / 到站"><button class="pri" id="trnAdd">新增车次</button></div>
+   <div class="gridwrap" style="height:340px;margin:0"><table class="gt"><thead><tr><th data-k="code">车次</th><th data-k="from">发站</th><th data-k="to">到站</th><th data-k="dep">开点</th><th data-k="arr">到点</th><th>席别数</th><th data-k="delay">晚点</th><th>操作</th></tr></thead><tbody id="trnB"></tbody></table></div></div></section>
+  <section id="s-design" hidden><div class="card"><h3>票面设计器 · 画布拖拽 · 本地打印生效</h3>
+   <div class="dz"><div class="dzstage" id="dzStage"><div id="dzPaper"></div></div>
+    <div class="dzctl"><h4>纸张 / 视图</h4>
+     <div class="row"><label>纸张</label><select id="dzPaperSel"><option value="80x55">80×55mm</option><option value="80x80">80×80mm</option><option value="58x40">58×40mm</option></select></div>
+     <div class="row"><label>缩放</label><input type="range" id="dzZoom" min="0.6" max="3" step="0.2" value="1.4" style="flex:1"><span id="dzZoomV">1.4×</span></div>
+     <div class="row"><label>网格</label><button class="tgl on" id="dzGrid">显示</button><label>示例</label><select id="dzSample"></select></div>
+     <h4>元素（拖拽排序=叠放）</h4><ul id="dzList"></ul>
+     <div class="row"><button id="dzAddText">+文本</button><button id="dzAddField">+字段</button><button id="dzAddBar">+条码</button><button class="dgr" id="dzDel">删除</button></div>
+     <h4>属性</h4>
+     <div class="row"><label>类型</label><select id="pType"><option value="text">文本</option><option value="field">字段</option><option value="bar">条码</option></select></div>
+     <div class="row"><label>绑定</label><select id="pBind"><option value="station">车站</option><option value="no">票号</option><option value="train">车次</option><option value="from">发站</option><option value="to">到站</option><option value="date">日期</option><option value="dep">开点</option><option value="cls">席别</option><option value="price">票价</option><option value="kind">票种</option><option value="reason">事由</option></select></div>
+     <div class="row"><label>文本</label><input type="text" id="pText"></div>
+     <div class="row"><label>字体</label><select id="pFont"></select></div>
+     <div class="row"><label>上传字体</label><input type="file" id="pUpload" accept=".ttf,.otf,.woff,.woff2"></div>
+     <div class="row"><label>字号mm</label><input type="number" id="pSize" step="0.2" min="1" max="20"><label>颜色</label><input type="color" id="pColor" value="#000000"></div>
+     <div class="row"><label>加粗</label><button class="tgl" id="pBold">B</button><label>斜体</label><button class="tgl" id="pItal">I</button></div>
+     <div class="row"><label>对齐</label><select id="pAlign"><option value="left">左</option><option value="center">中</option><option value="right">右</option></select></div>
+     <div class="row"><label>X mm</label><input type="number" id="pX" step="0.5"><label>Y mm</label><input type="number" id="pY" step="0.5"></div>
+     <div class="row"><label>宽 mm</label><input type="number" id="pW" step="0.5" min="2"></div>
+     <h4>布局</h4><div class="row"><button id="dzReset">恢复默认</button><button id="dzExport">导出JSON</button><button class="pri" id="dzTest">试印</button></div>
+    </div></div></div></section>
+  <section id="s-log" hidden><div class="card"><h3>操作日志</h3>
+   <div class="toolbar"><input type="search" id="logQ" placeholder="搜索工号 / 操作 / 详情"><button class="dgr" id="logClear">清空日志</button></div>
+   <div class="gridwrap" style="height:420px;margin:0"><table class="gt"><thead><tr><th>时间</th><th>工号</th><th>操作</th><th>详情</th></tr></thead><tbody id="logB"></tbody></table></div></div></section>
+  <section id="s-set" hidden><div class="card"><h3>系统设置</h3>
+   <div class="frm" style="max-width:520px"><label>系统名称</label><input id="stName">
+    <label>制票故障率</label><input type="range" id="stFault" min="0" max="0.6" step="0.05"><span id="stFaultV" class="pill"></span>
+    <label>预售期(天)</label><input type="number" id="stPresale" min="1" max="30">
+    <label>临近发车(分)</label><input type="number" id="stWarn" min="5" max="120">
+    <label>响应下限ms</label><input type="number" id="stRmin" min="50" max="900"><label>响应上限ms</label><input type="number" id="stRmax" min="60" max="1200">
+    <label>声音默认</label><button class="tgl" id="stSound">开</button><label>登录公告</label><textarea id="stAnn" rows="3"></textarea></div>
+   <div class="btns" style="margin-top:12px;justify-content:flex-start"><button class="pri" id="stSave">保存设置</button><button class="dgr" id="stReset">重置全部数据</button></div></div></section>
+ </main></div></div>
 <div class="drawer" id="drawer"><div class="dtitle"><span id="dwTitle">编辑</span><button class="dx" id="dwX">✕</button></div>
- <div class="dbody"><div class="frm" id="dwForm"></div>
-  <div class="btns" style="margin-top:14px"><button class="pri" id="dwSave">保存</button><button id="dwCancel">取消</button></div></div></div>
+ <div class="dbody"><div class="frm" id="dwForm"></div><div class="btns" style="margin-top:14px"><button class="pri" id="dwSave">保存</button><button id="dwCancel">取消</button></div></div></div>
 <div class="dlg small" id="msgbox" hidden><div class="dtitle">提示 <button class="dx" id="mbX">✕</button></div>
- <div class="dbody mbox"><span class="micon" id="mbIcon">ⓘ</span><span class="mtext" id="mbText"></span>
-  <div class="btns" id="mbBtns"></div></div></div>
+ <div class="dbody mbox"><span class="micon" id="mbIcon">ⓘ</span><span class="mtext" id="mbText"></span><div class="btns" id="mbBtns"></div></div></div>
 <div id="printArea"></div>
-<script src="js/store.js"></script><script src="js/designer.js"></script><script src="js/admin.js"></script></body></html>
+<script src="js/store.js"></script><script src="js/admin.js"></script></body></html>
