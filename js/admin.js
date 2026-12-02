@@ -1,4 +1,4 @@
-/* 管理台 · RTDB CRUD + 票面设计器 + 用户管理（Functions 优先，secondary-app 降级） */
+/* 管理台 · 用户不再分配窗口；站点/窗口由本机绑定（系统设置可改） */
 AU.require('admin',(err,st)=>{if(err){location.href='index.html#'+err;return;}boot(st);});
 function boot(ST0){
 $('abName').textContent=ST0.profile.name+'（'+ST0.uidNo+'）';
@@ -6,7 +6,7 @@ $('abOut').onclick=()=>AU.signOut().then(()=>location.href='index.html');
 const SEL=new Set();
 let logs=[],dwCtx=null,mbMode='ok',cur='ov';
 R('audit').limitToLast(300).on('value',s=>{logs=[];s.forEach(c=>logs.push(Object.assign({id:c.key},c.val())));logs.reverse();if(cur==='log')paintLog();});
-window.onMirror=()=>{repaint();};
+window.onMirror=()=>{repaint();paintDevNow();};
 startMirror('admin',null,ST0.user.uid,()=>{repaint();});
 function msg(icon,text,mode,cb){mode=mode||'ok';$('mbIcon').textContent=icon==='?'?'?':'ⓘ';$('mbText').textContent=text;mbMode=mode;
  const bb=$('mbBtns');bb.innerHTML='';const mk=(l,fn)=>{const b=document.createElement('button');b.textContent=l;b.onclick=()=>{$('msgbox').hidden=true;fn&&fn();};bb.appendChild(b);};
@@ -14,7 +14,7 @@ function msg(icon,text,mode,cb){mode=mode||'ok';$('mbIcon').textContent=icon==='
 $('mbX').onclick=()=>$('msgbox').hidden=true;
 const sName=id=>{const s=station(id);return s?s.name:'—';};
 const wLabel=id=>{const w=win(id);return w?sName(w.stationId)+' '+w.no:'—';};
-function repaint(){({ov:paintOv,stn:paintStn,win:paintWin,usr:paintUsr,trn:paintTrn,log:paintLog,set:paintSet})[cur]&&({ov:paintOv,stn:paintStn,win:paintWin,usr:paintUsr,trn:paintTrn,log:paintLog,set:paintSet})[cur]();}
+function repaint(){const f={ov:paintOv,stn:paintStn,win:paintWin,usr:paintUsr,trn:paintTrn,log:paintLog,set:paintSet}[cur];if(f)f();}
 function section(s){cur=s;document.querySelectorAll('.rail button').forEach(b=>b.classList.toggle('on',b.dataset.s===s));
  ['ov','stn','win','usr','trn','design','log','set'].forEach(x=>$('s-'+x).hidden=x!==s);
  repaint();
@@ -53,10 +53,13 @@ function paintWin(){const q=($('winQ').value||'').toLowerCase();let l=arrOf(DB.w
    Promise.all([removeNode('windows/'+w.id),removeNode('issued/'+w.id),removeNode('voids/'+w.id),removeNode('sets/'+w.id)]).then(()=>toast('已删除窗口 '+w.no));});
   td.append(e,t,d);b.appendChild(tr);});}
 $('winQ').oninput=paintWin;$('winAdd').onclick=()=>openDrawer('win',null);bindSort('win',paintWin);
+/* 用户表：不再含车站/窗口列（站点由本机绑定） */
+(function rebuildUsrHead(){const th=document.querySelector('#s-usr thead tr');if(!th)return;
+ th.innerHTML='<th><input type="checkbox" id="usrAll"></th><th data-k="uidNo">工号</th><th data-k="name">姓名</th><th data-k="role">角色</th><th data-k="status">状态</th><th>操作</th>';})();
 function paintUsr(){const q=($('usrQ').value||'').toLowerCase(),role=$('usrRole').value;
- let l=arrOf(DB.clerks).filter(u=>(!q||(u.uidNo+u.name+sName(u.stationId)).toLowerCase().includes(q))&&(!role||u.role===role));l=srt(l,SORT.usr.k,SORT.usr.d);
+ let l=arrOf(DB.clerks).filter(u=>(!q||(u.uidNo+u.name).toLowerCase().includes(q))&&(!role||u.role===role));l=srt(l,SORT.usr.k,SORT.usr.d);
  const b=$('usrB');b.innerHTML='';l.forEach(u=>{const tr=document.createElement('tr');if(u.status!=='approved')tr.className='off';
-  tr.innerHTML='<td><input type="checkbox" data-u="'+u.id+'" '+(SEL.has(u.id)?'checked':'')+'></td><td>'+esc(u.uidNo)+'</td><td>'+esc(u.name)+'</td><td><span class="pill '+(u.role==='admin'?'adm':'')+'">'+(u.role==='admin'?'管理员':'售票员')+'</span></td><td>'+esc(sName(u.stationId))+'</td><td>'+esc(wLabel(u.winId))+'</td><td><span class="pill '+(u.status==='approved'?'on':'off')+'">'+esc(u.status||'pending')+'</span></td><td></td>';
+  tr.innerHTML='<td><input type="checkbox" data-u="'+u.id+'" '+(SEL.has(u.id)?'checked':'')+'></td><td>'+esc(u.uidNo)+'</td><td>'+esc(u.name)+'</td><td><span class="pill '+(u.role==='admin'?'adm':'')+'">'+(u.role==='admin'?'管理员':'售票员')+'</span></td><td><span class="pill '+(u.status==='approved'?'on':'off')+'">'+esc(u.status||'pending')+'</span></td><td></td>';
   tr.querySelector('input').onchange=e=>{e.target.checked?SEL.add(u.id):SEL.delete(u.id);};
   const td=tr.lastChild,e=document.createElement('button');e.textContent='编辑';e.onclick=()=>openDrawer('usr',u);
   const t=document.createElement('button');t.textContent=u.status==='approved'?'停用':'批准';
@@ -66,17 +69,15 @@ function paintUsr(){const q=($('usrQ').value||'').toLowerCase(),role=$('usrRole'
 function callFn(name,payload){return new Promise((res,rej)=>{
  try{const c=firebase.functions().httpsCallable(name);c(payload).then(r=>res(r.data)).catch(rej);}catch(e){rej(e);}});}
 function createClerk(rec){
- return callFn('createClerk',{uidNo:rec.uidNo,name:rec.name,pw:rec.pw||'123456',role:rec.role,stationId:rec.stationId,winId:rec.winId,status:rec.status})
- .catch(()=>{ /* 未部署 Functions：secondary app 建立 Auth，不破坏当前管理员登入 */
-  const sec=secApp('ops');
+ return callFn('createClerk',{uidNo:rec.uidNo,name:rec.name,pw:rec.pw||'123456',role:rec.role,status:rec.status})
+ .catch(()=>{const sec=secApp('ops');
   return sec.auth().createUserWithEmailAndPassword(rec.uidNo+'@trs.sim',rec.pw||'123456')
-   .then(cred=>setNode('clerks/'+cred.user.uid,{uidNo:rec.uidNo,name:rec.name,role:rec.role,stationId:rec.stationId,winId:rec.winId,status:rec.status||'approved',createdAt:Date.now()})
-    .then(()=>{callFn('updateClerkIndex',{uid:cred.user.uid}).catch(()=>{});return sec.auth().signOut().catch(()=>{});}));
- });}
+   .then(cred=>setNode('clerks/'+cred.user.uid,{uidNo:rec.uidNo,name:rec.name,role:rec.role,stationId:'',winId:'',status:rec.status||'approved',createdAt:Date.now()})
+    .then(()=>sec.auth().signOut().catch(()=>{})));});}
 function delClerk(u){callFn('deleteClerk',{uid:u.id}).then(()=>toast('已删除用户 '+u.uidNo))
  .catch(()=>removeNode('clerks/'+u.id).then(()=>toast('已删除档案（Auth 帐户需于 Console 删除或部署 Cloud Functions）')));}
 $('usrQ').oninput=paintUsr;$('usrRole').onchange=paintUsr;$('usrAdd').onclick=()=>openDrawer('usr',null);
-$('usrAll').onchange=e=>document.querySelectorAll('#usrB input[type=checkbox]').forEach(c=>{c.checked=e.target.checked;e.target.checked?SEL.add(c.dataset.u):SEL.delete(c.dataset.u);});
+document.addEventListener('change',e=>{if(e.target&&e.target.id==='usrAll'){document.querySelectorAll('#usrB input[type=checkbox]').forEach(c=>{c.checked=e.target.checked;e.target.checked?SEL.add(c.dataset.u):SEL.delete(c.dataset.u);});}});
 $('usrBulkOff').onclick=()=>{if(!SEL.size){toast('请先勾选用户');return;}
  Promise.all(arrOf(DB.clerks).filter(u=>SEL.has(u.id)).map(u=>setNode('clerks/'+u.id+'/status','revoked'))).then(()=>{toast('已批量停用 '+SEL.size+' 个用户');SEL.clear();paintUsr();});};
 bindSort('usr',paintUsr);
@@ -106,20 +107,40 @@ $('stSeed').onclick=()=>msg('?','写入种子资料（车站/窗口/车次/票�
  for(const k in sd.trains)ps.push(R('trains/'+k).transaction(c=>c||sd.trains[k]));
  ps.push(R('design').transaction(c=>(c&&c.els&&c.els.length)?c:sd.design));
  Promise.all(ps).then(()=>{audit('初始化种子','');toast('种子资料已写入');});});
+/* ===== 本机站点绑定（注入系统设置页） ===== */
+(function injectDeviceCard(){const wrap=document.querySelector('#s-set .setwrap');if(!wrap||$('dvCard'))return;
+ const fs=document.createElement('fieldset');fs.id='dvCard';
+ fs.innerHTML='<legend>本机站点绑定</legend><div class="frm">'
+  +'<label>当前绑定</label><b class="blue" id="dvNow">—</b>'
+  +'<label>车站</label><select id="dvStation"></select>'
+  +'<label>窗口</label><select id="dvWin"></select>'
+  +'<div class="note">售票终端以此电脑的绑定决定车站与窗口（不随工号分配）。保存后同步当前帐户的窗口写入权限；终端下次开启即采用。</div></div>'
+  +'<div class="btns" style="margin-top:10px;justify-content:flex-start"><button class="pri" id="dvSave">保存绑定</button><button id="dvClear">清除绑定</button></div>';
+ wrap.appendChild(fs);
+ $('dvStation').onchange=()=>fillDevWin();
+ $('dvSave').onclick=()=>{const wid=$('dvWin').value,sid=$('dvStation').value;
+  if(!wid){beep('err');toast('该车站暂无窗口，请先到窗口管理新增。');return;}
+  setDevice({stationId:sid,winId:wid,at:Date.now()});
+  syncDeviceProfile().then(()=>{beep('ok');toast('本机绑定已保存：'+deviceLabel());paintDevNow();});};
+ $('dvClear').onclick=()=>msg('?','清除此电脑的站点绑定？终端下次开启需重新选择。','yn',()=>{clearDevice();syncDeviceProfile();paintDevNow();toast('本机绑定已清除');});})();
+function fillDevWin(){const sel=$('dvWin');if(!sel)return;const d=getDevice();sel.innerHTML='';
+ arrOf(DB.windows).filter(w=>w.stationId===$('dvStation').value).forEach(w=>sel.insertAdjacentHTML('beforeend','<option value="'+w.id+'">'+w.no+'号</option>'));
+ if(d&&d.winId&&sel.querySelector('option[value="'+d.winId+'"]'))sel.value=d.winId;}
+function paintDevNow(){const now=$('dvNow');if(!now)return;now.textContent=deviceLabel();
+ const st=$('dvStation');if(!st)return;const d=getDevice();
+ st.innerHTML='';arrOf(DB.stations).forEach(s=>st.insertAdjacentHTML('beforeend','<option value="'+s.id+'">'+esc(s.name)+'站</option>'));
+ if(d&&d.stationId)st.value=d.stationId;fillDevWin();}
 /* 抽屉 */
 const FORMS={
  stn:[['name','站名(不含站字)','text'],['code','电报码','text'],['pinyin','拼音码','text'],['office','售票处代码','text'],['on','启用','check']],
  win:[['stationId','车站','selectstn'],['no','窗口号','text'],['prefix','票卷前缀','text'],['cur','当前票号(数字)','number'],['rollStart','本班始票号(数字)','number'],['shift','班次','select:白班,夜班'],['dayEnd','白班结账时间','text'],['nightEnd','夜班结账时间','text'],['seat','默认席别','select:硬座,软座,硬卧,软卧,无座,二等座,一等座,商务'],['on','启用','check']],
- usr:[['uidNo','工号','text'],['name','姓名','text'],['pw','初始密码','text'],['role','角色','select:clerk,admin'],['stationId','车站','selectstn'],['winId','窗口','selectwin'],['status','状态','select:approved,pending,revoked']],
+ usr:[['uidNo','工号','text'],['name','姓名','text'],['pw','初始密码','text'],['role','角色','select:clerk,admin'],['status','状态','select:approved,pending,revoked']],
  trn:[['code','车次','text'],['type','类型','select:K,T,Z,G,D,C,P'],['from','发站','text'],['to','到站','text'],['dep','开点','text'],['arr','到点','text'],['base','硬座基价','number'],['delay','晚点(分)','number']]};
-function fillWinSel(sel,sid,curv){sel.innerHTML='';arrOf(DB.windows).filter(w=>w.stationId===sid).forEach(w=>sel.insertAdjacentHTML('beforeend','<option value="'+w.id+'">'+w.no+'号</option>'));
- if(curv&&Array.prototype.some.call(sel.options,o=>o.value===curv))sel.value=curv;}
 function openDrawer(kind,obj){dwCtx={kind:kind,obj:obj,isNew:!obj};$('dwTitle').textContent=(obj?'编辑':'新增')+' · '+{stn:'车站',win:'窗口',usr:'用户',trn:'车次'}[kind];
  const f=$('dwForm');f.innerHTML='';
  FORMS[kind].forEach(([k,label,type])=>{const l=document.createElement('label');l.textContent=label;f.appendChild(l);let inp;
   if(type.indexOf('select:')===0){inp=document.createElement('select');type.slice(7).split(',').forEach(o=>inp.insertAdjacentHTML('beforeend','<option value="'+o+'">'+(o==='clerk'?'售票员':o==='admin'?'管理员':o)+'</option>'));}
   else if(type==='selectstn'){inp=document.createElement('select');arrOf(DB.stations).forEach(s=>inp.insertAdjacentHTML('beforeend','<option value="'+s.id+'">'+esc(s.name)+'</option>'));}
-  else if(type==='selectwin')inp=document.createElement('select');
   else if(type==='check'){inp=document.createElement('input');inp.type='checkbox';}
   else{inp=document.createElement('input');inp.type=type==='number'?'number':'text';}
   inp.id='dw-'+k;
@@ -127,9 +148,7 @@ function openDrawer(kind,obj){dwCtx={kind:kind,obj:obj,isNew:!obj};$('dwTitle').
   if(kind==='trn'&&k==='base'&&obj)v=obj.seats&&obj.seats['硬座']?obj.seats['硬座'].price:50;
   if(kind==='usr'&&k==='pw')v='';
   if(type==='check')inp.checked=!!v;else inp.value=v==null?'':v;
-  f.appendChild(inp);
-  if(type==='selectwin')fillWinSel(inp,obj?obj.stationId:($('dw-stationId')?$('dw-stationId').value:(arrOf(DB.stations)[0]||{}).id),obj?obj.winId:'');
-  if(type==='selectstn'&&kind==='usr')inp.onchange=()=>fillWinSel($('dw-winId'),inp.value,'');});
+  f.appendChild(inp);});
  $('drawer').classList.add('on');}
 function closeDrawer(){$('drawer').classList.remove('on');dwCtx=null;}
 $('dwX').onclick=closeDrawer;$('dwCancel').onclick=closeDrawer;
@@ -145,7 +164,7 @@ $('dwSave').onclick=()=>{if(!dwCtx)return;const kind=dwCtx.kind,obj=dwCtx.obj,is
  if(kind==='usr'){
   if(isNew){createClerk(rec).then(()=>{closeDrawer();toast('已创建用户 '+rec.uidNo);audit('新增用户',rec.uidNo);})
    .catch(e=>{beep('err');toast('创建失败：'+(e.message||e.code||'未知'));});return;}
-  const patch={uidNo:rec.uidNo,name:rec.name,role:rec.role,stationId:rec.stationId,winId:rec.winId,status:rec.status};
+  const patch={uidNo:rec.uidNo,name:rec.name,role:rec.role,status:rec.status};
   const p=[setNode('clerks/'+rec.id,patch)];
   if(rec.pw)p.push(callFn('resetClerkPw',{uid:rec.id,pw:rec.pw}).catch(()=>{toast('重设密码需部署 Cloud Functions');}));
   Promise.all(p).then(()=>{closeDrawer();toast('已保存用户');audit('编辑用户',rec.uidNo);});return;}
@@ -223,6 +242,6 @@ document.addEventListener('keydown',e=>{if(!$('msgbox').hidden){if(e.key==='Ente
  if(mbMode==='yn'&&e.key.toLowerCase()==='n')$('mbBtns').lastChild.click();if(mbMode==='ok'&&e.key==='Escape')$('mbX').click();}});
 setInterval(()=>{const d=new Date();$('clock').textContent=ymd(d)+' '+hm(d)+':'+pad(d.getSeconds(),2);if(cur==='ov')paintOv();},5000);
 $('adTitle').textContent=(DB.settings.systemName||'售票系统模拟')+' · 管理台';
-kbInit();initDesigner();
+kbInit();initDesigner();paintDevNow();
 section(location.hash==='#design'?'design':'ov');
 }
