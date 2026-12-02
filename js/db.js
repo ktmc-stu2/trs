@@ -1,4 +1,7 @@
-/* RTDB 镜像（容错挂载）+ 写入助手 + 本机站点绑定 + 共享 UI + 样式自愈 v5 */
+/* RTDB 镜像（容错挂载+被拒重试）+ 写入助手 + 本机站点绑定 + 共享 UI + 样式自愈 v6
+   v6: ① startMirror 先同步本机绑定再挂载监听，被拒路径自动重挂；
+       ② capture 阶段 preventDefault F1-F5（关闭浏览器 F3 查找/F1 说明）；
+       ③ 管理员开启时自动修补 trs/publicIndex（登录页摘要来源）。 */
 const MM=96/25.4;
 const $=id=>document.getElementById(id);
 const pad=(n,l=6)=>String(n).padStart(l,'0');
@@ -11,7 +14,7 @@ const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 const hash=s=>{let v=7;for(const c of String(s))v=(v*31+c.charCodeAt(0))>>>0;return v;};
 const MULT={硬座:1,软座:1.6,硬卧:1.8,软卧:2.6,无座:1,二等座:1,一等座:1.6,商务:3};
 
-/* ============ 样式自愈 v5：探针=开头通用规则；验证=sentinel+规则计数 ============ */
+/* ============ 样式自愈（探针=开头通用规则；验证=sentinel+规则计数） ============ */
 const RS=window.retroStatus={mode:'pending',src:'',rules:0,stage:''};
 function probeCore(){
  const p=document.createElement('i');p.style.cssText='position:absolute;left:-9999px;top:0;';
@@ -64,7 +67,7 @@ const DEVKEY='trs.device';
 function getDevice(){try{return JSON.parse(localStorage.getItem(DEVKEY))||null;}catch(e){return null;}}
 function setDevice(d){try{localStorage.setItem(DEVKEY,JSON.stringify(d));}catch(e){}}
 function clearDevice(){try{localStorage.removeItem(DEVKEY);}catch(e){}}
-function syncDeviceProfile(){const d=getDevice();if(!d||!AU||!AU.user)return Promise.resolve();
+function syncDeviceProfile(){const d=getDevice();if(!d||!window.AU||!AU.user)return Promise.resolve();
  const p={};const cur=AU.profile||{};
  if(cur.winId!==d.winId)p.winId=d.winId;
  if(cur.stationId!==d.stationId)p.stationId=d.stationId;
@@ -73,7 +76,7 @@ function syncDeviceProfile(){const d=getDevice();if(!d||!AU||!AU.user)return Pro
 function deviceLabel(){const d=getDevice();if(!d)return '未绑定';
  const w=DB.windows[d.winId],s=DB.stations[d.stationId];
  return (s?s.name:'?')+'站 '+(w?w.no:'?')+'号窗口';}
-/* 镜像 */
+/* 镜像：先同步绑定→挂载→被拒自动重挂 */
 function applyPath(p,v){
  if(p==='settings')DB.settings=v||{};
  else if(p==='stations')DB.stations=v||{};
@@ -96,12 +99,39 @@ function startMirror(role,winId,uid,done){
  if(winId)paths.push('issued/'+winId,'voids/'+winId,'sets/'+winId);
  if(role==='admin')paths.push('clerks','issued','voids','sets');
  else if(uid)paths.push('clerks/'+uid);
+ const go=()=>attachAll(paths,role,done);
+ if(winId&&window.AU&&AU.user){Promise.resolve(syncDeviceProfile()).then(go,go);}else go();
+}
+function attachAll(paths,role,done){
  let pending=paths.length,finished=false;
- const finish=()=>{if(finished)return;finished=true;paintDbErr();done&&done(Object.keys(DBERR).length?Object.assign({},DBERR):null);};
- paths.forEach(p=>{let first=true;
-  R(p).on('value',s=>{delete DBERR[p];applyPath(p,s.val());if(first){first=false;if(pending>0&&--pending===0)finish();}paintDbErr();},
-   e=>{DBERR[p]=(e&&e.code)||'PERMISSION_DENIED';if(first){first=false;if(pending>0&&--pending===0)finish();}paintDbErr();});});
+ const finish=()=>{if(finished)return;finished=true;paintDbErr();
+  if(role==='admin')reconcilePublicIndex();
+  done&&done(Object.keys(DBERR).length?Object.assign({},DBERR):null);};
+ paths.forEach(p=>{let first=true;const tries={n:0};
+  const onVal=s=>{delete DBERR[p];applyPath(p,s.val());
+   if(first){first=false;if(pending>0&&--pending===0)finish();}paintDbErr();};
+  const onErr=e=>{DBERR[p]=(e&&e.code)||'PERMISSION_DENIED';
+   if(tries.n<3){tries.n++;setTimeout(()=>{try{R(p).off(onVal,onErr);}catch(_){}
+    try{R(p).on('value',onVal,onErr);}catch(_){}},1200*tries.n);}
+   if(first){first=false;if(pending>0&&--pending===0)finish();}
+   paintDbErr();};
+  R(p).on('value',onVal,onErr);});
  setTimeout(finish,9000);
+}
+/* 管理员开启时修补 publicIndex（登录页工号→姓名/状态/车站/窗口摘要） */
+function reconcilePublicIndex(){
+ if(!window.AU||AU.role!=='admin')return;
+ const clerks=DB.clerks||{},wins=DB.windows||{},sts=DB.stations||{};
+ R('publicIndex').once('value').then(s=>{const cur=s.val()||{};const ps=[];
+  Object.keys(clerks).forEach(uid=>{const c=clerks[uid];if(!c||!c.uidNo)return;
+   const w=wins[c.winId]||null;const st=w?(sts[w.stationId]||null):null;
+   const want={name:c.name||'',role:c.role||'clerk',label:c.status==='approved'?'启用':(c.status||'pending'),
+    station:st?st.name:'',win:w?w.no:'',office:st?st.office:''};
+   const old=cur[c.uidNo]||{};
+   if(w&&!old.next)want.next=tno(w.prefix,w.cur);
+   const same=Object.keys(want).every(k=>old[k]===want[k]);
+   if(!same)ps.push(R('publicIndex/'+c.uidNo).set(Object.assign({},old,want)).catch(()=>{}));});
+  return Promise.all(ps);}).catch(()=>{});
 }
 function paintDbErr(){
  const keys=Object.keys(DBERR);let bar=$('dbErrBar');
@@ -111,7 +141,7 @@ function paintDbErr(){
   document.body.appendChild(bar);}
  bar.innerHTML='';
  const t=document.createElement('span');
- t.textContent='资料节点读取被拒：'+keys.join('、')+'（请重新发布 database.rules.json）';
+ t.textContent='资料节点读取被拒：'+keys.join('、')+'（正在自动重试；若持续请重新发布 database.rules.json）';
  const b=document.createElement('button');b.textContent='重试';b.style.cssText='padding:1px 10px;font-size:12px';b.onclick=()=>location.reload();
  const c=document.createElement('button');c.textContent='诊断';c.style.cssText='padding:1px 10px;font-size:12px';
  c.onclick=()=>trsDiag().then(r=>alert(r.map(x=>x.path+' → '+x.state).join('\n')));
@@ -126,6 +156,7 @@ async function trsDiag(){
   out.push({path:'profile',state:(v.role||'?')+' / '+(v.status||'?')+' / win='+(v.winId||'无')});}catch(e){out.push({path:'profile',state:'读取失败'});}
  out.push({path:'device',state:deviceLabel()});
  out.push({path:'css',state:RS.mode+(RS.src?' @'+RS.src:'')+' rules='+RS.rules});
+ out.push({path:'dberr',state:Object.keys(DBERR).join(',')||'无'});
  await probe('diag/'+uid+'/probe',{ts:Date.now()});
  if(AU.role==='admin'){await probe('settings/__probe',{v:1});await probe('stations/__probe',{id:'__probe',name:'探测',on:true});}
  const d=getDevice();if(d&&d.winId)await probe('windows/'+d.winId+'/__probe',1);
@@ -145,7 +176,7 @@ function allocNumbers(wid,n){return new Promise((res,rej)=>{
   if(err||!ok)return rej(err||new Error('TX_ABORTED'));
   res(snap.val()-n);
  },false);});}
-function audit(act,detail){if(!AU.user)return;
+function audit(act,detail){if(!window.AU||!AU.user)return;
  R('audit').push({ts:Date.now(),uid:AU.user.uid,uidNo:AU.uidNo||'',name:(AU.profile&&AU.profile.name)||'',act:act,detail:detail||''}).catch(()=>{});}
 const arrOf=o=>Object.keys(o||{}).map(k=>Object.assign({id:k},o[k]));
 const issuedOf=wid=>arrOf(DB.issued[wid]).sort((a,b)=>(a.ts||0)-(b.ts||0));
@@ -211,7 +242,7 @@ function ticketNode(w,t,editableTicket){const d=DB.design,n=document.createEleme
  return n;}
 function localPrint(w,tickets){const pa=$('printArea');if(!pa)return;pa.innerHTML='';tickets.forEach(t=>pa.appendChild(ticketNode(w,t,false)));
  beep('print');setTimeout(()=>window.print(),60);}
-/* 输入守卫 */
+/* 输入守卫：打字时关闭字母/数字快捷键；F1-F5 永远归系统（preventDefault 关闭浏览器查找/说明） */
 const KB_TEXT=new Set(['text','password','number','search','tel','email','url','date','datetime-local','month','week','time','']);
 let kbComposing=false;
 function kbEditable(el){if(!el||el===document.body||el===document.documentElement)return false;
@@ -227,6 +258,7 @@ document.addEventListener('compositionstart',()=>{kbComposing=true;kbPaint();},t
 document.addEventListener('compositionend',()=>{kbComposing=false;kbPaint();},true);
 document.addEventListener('keydown',e=>{
  if(e.ctrlKey&&!e.metaKey&&!e.altKey&&e.key==='4')return;
+ if(/^F[1-5]$/.test(e.key))e.preventDefault();
  if(e.ctrlKey||e.metaKey||e.altKey){e.stopPropagation();return;}
  if(!isTyping(e))return;
  if(KB_PASS.has(e.key)||/^F\d{1,2}$/.test(e.key))return;
