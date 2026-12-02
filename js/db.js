@@ -1,0 +1,164 @@
+/* RTDB 镜像 + 写入助手 + 共享 UI（声音/toast/输入守卫/票面/本地打印） */
+const MM=96/25.4;
+const $=id=>document.getElementById(id);
+const pad=(n,l=6)=>String(n).padStart(l,'0');
+const tno=(p,n)=>p+pad(n);
+const money=x=>(Math.round(x*100)/100).toFixed(2);
+const r5=x=>Math.round(x*2)/2;
+const ymd=d=>d.getFullYear()+pad(d.getMonth()+1,2)+pad(d.getDate(),2);
+const hm=d=>pad(d.getHours(),2)+':'+pad(d.getMinutes(),2);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const hash=s=>{let v=7;for(const c of String(s))v=(v*31+c.charCodeAt(0))>>>0;return v;};
+const MULT={硬座:1,软座:1.6,硬卧:1.8,软卧:2.6,无座:1,二等座:1,一等座:1.6,商务:3};
+const DB=window.DB={settings:{},stations:{},windows:{},trains:{},clerks:{},design:{w:80,h:55,els:[]},fonts:{},issued:{},voids:{},sets:{}};
+const R=p=>firebase.database().ref('trs/'+p);
+function mirror(path,apply){return R(path).on('value',s=>apply(s.val()));}
+function startMirror(role,winId,uid,done){
+  let n=0;const need=role==='admin'?9:8;
+  const tick=()=>{n++;if(n>=need&&done){done();done=null;}};
+  R('settings').on('value',s=>{DB.settings=s.val()||{};tick();});
+  R('stations').on('value',s=>{DB.stations=s.val()||{};tick();});
+  R('windows').on('value',s=>{DB.windows=s.val()||{};tick();});
+  R('trains').on('value',s=>{DB.trains=s.val()||{};tick();});
+  R('design').on('value',s=>{DB.design=s.val()||{w:80,h:55,els:[]};tick();});
+  R('fonts').on('value',s=>{DB.fonts=s.val()||{};tick();});
+  if(winId){
+    R('issued/'+winId).on('value',s=>{DB.issued[winId]=s.val()||{};tick();});
+    R('voids/'+winId).on('value',s=>{DB.voids[winId]=s.val()||{};tick();});
+    R('sets/'+winId).on('value',s=>{DB.sets[winId]=s.val()||{};tick();});
+  }else tick();
+  if(role==='admin'){
+    R('clerks').on('value',s=>{DB.clerks=s.val()||{};tick();});
+    R('issued').on('value',s=>{DB.issued=s.val()||{};});
+    R('voids').on('value',s=>{DB.voids=s.val()||{};});
+    R('sets').on('value',s=>{DB.sets=s.val()||{};});
+  }else{
+    R('clerks/'+uid).on('value',s=>{DB.clerks={};if(s.val())DB.clerks[uid]=s.val();tick();});
+  }
+}
+/* 写入 */
+const wSet=w=>{const c=Object.assign({},w);delete c.issued;delete c.voids;delete c.sets;return R('windows/'+w.id).set(c);};
+const pushIssued=(wid,t)=>R('issued/'+wid).push(t);
+const pushVoid=(wid,v)=>R('voids/'+wid).push(v);
+const pushSet=(wid,s)=>R('sets/'+wid).push(s);
+const setNode=(p,v)=>R(p).set(v);
+const removeNode=p=>R(p).remove();
+function allocNumbers(wid,n){return new Promise((res,rej)=>{
+  R('windows/'+wid+'/cur').transaction(c=>(typeof c==='number'?c:0)+n,(err,ok,snap)=>{
+    if(err||!ok)return rej(err||new Error('TX_ABORTED'));
+    res(snap.val()-n);
+  },false);});}
+function audit(act,detail){if(!AU.user)return;
+  R('audit').push({ts:Date.now(),uid:AU.user.uid,uidNo:AU.uidNo||'',name:(AU.profile&&AU.profile.name)||'',act:act,detail:detail||''});}
+const arrOf=o=>Object.keys(o||{}).map(k=>Object.assign({id:k},o[k]));
+const issuedOf=wid=>arrOf(DB.issued[wid]).sort((a,b)=>(a.ts||0)-(b.ts||0));
+const voidsOf=wid=>arrOf(DB.voids[wid]).sort((a,b)=>(a.ts||0)-(b.ts||0));
+const setsOf=wid=>arrOf(DB.sets[wid]).sort((a,b)=>(b.ts||0)-(a.ts||0));
+const station=id=>DB.stations[id];
+const win=id=>DB.windows[id];
+const user=uid=>DB.clerks[uid];
+const stName=w=>{const s=station(w.stationId);return s?s.name+'站':'未知站';};
+const train=code=>{for(const k in DB.trains)if(k===String(code||'').trim().toUpperCase())return DB.trains[k];return null;};
+function priceFor(tr,cls,kind){const keys=Object.keys(tr.seats||{});if(!keys.length)return 0;
+  const s=tr.seats[cls]||tr.seats[keys[0]];const base=s.price;
+  if(kind==='免')return 0;
+  if(kind==='孩')return r5(base*.5);
+  if(kind==='学')return r5((tr.type==='G'||tr.type==='D')?base*.75:((tr.seats['硬座']||s).price)*.5);
+  return base;}
+/* 声音 */
+let AC=null,muted=false;
+try{muted=localStorage.getItem('trs.mute')==='1';}catch(e){}
+function beep(k){if(muted)return;try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume();
+ const t=AC.currentTime,g=AC.createGain();g.connect(AC.destination);
+ if(k==='print'){const b=AC.createBuffer(1,AC.sampleRate*.35,AC.sampleRate),d=b.getChannelData(0);
+  for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*(1-i/d.length)*.25;const s=AC.createBufferSource();s.buffer=b;s.connect(g);g.gain.value=.5;s.start();return;}
+ const o=AC.createOscillator();o.connect(g);o.frequency.value={ok:880,err:180,key:1200,ding:660}[k]||880;o.type=k==='err'?'square':'sine';
+ g.gain.setValueAtTime(.12,t);g.gain.exponentialRampToValueAtTime(.001,t+(k==='err'?.3:.15));o.start(t);o.stop(t+.35);}catch(e){}}
+function setMuted(m){muted=m;try{localStorage.setItem('trs.mute',m?'1':'0');}catch(e){}
+ document.querySelectorAll('.sndBtn').forEach(b=>{b.textContent=m?'🔇 静音':'🔊 声音';b.classList.toggle('off',m);});}
+function toast(msg,undo){let t=$('toast');if(!t){t=document.createElement('div');t.id='toast';document.body.appendChild(t);}
+ t.innerHTML='';t.appendChild(document.createTextNode(msg));
+ if(undo){const b=document.createElement('button');b.textContent='撤销';b.onclick=()=>{undo();t.classList.remove('on');};t.appendChild(b);}
+ t.classList.add('on');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('on'),6000);}
+/* 字体 */
+const FONT_STACK='Arial,"SimSun","宋体","NSimSun",sans-serif';
+async function ensureFonts(){for(const k in DB.fonts){const f=DB.fonts[k];try{
+ if(document.fonts.check('12px "'+f.name+'"'))continue;
+ const ff=new FontFace(f.name,'url('+f.data+')');await ff.load();document.fonts.add(ff);}catch(e){}}}
+const fontList=()=>['default','Arial','SimSun','SimHei','KaiTi','Microsoft JhengHei'].concat(Object.keys(DB.fonts).map(k=>DB.fonts[k].name));
+const fontLabel=f=>f==='default'?'Arial + 宋体 (默认)':f;
+const fontCSS=f=>(!f||f==='default')?FONT_STACK:'"'+f+'",'+FONT_STACK;
+/* 证件 */
+const ID_TYPES=['居民身份证','护照','港澳通行证','台胞证','军官证'];
+function parseID(type,no){no=String(no||'').trim().toUpperCase();
+ if(type==='居民身份证'){if(!/^\d{17}[\dX]$/.test(no))return{ok:false,msg:'身份证号须为18位'};
+  const b=no.slice(6,14),y=+b.slice(0,4),m=+b.slice(4,6),d=+b.slice(6,8);
+  if(m<1||m>12||d<1||d>31)return{ok:false,msg:'出生日期无效'};
+  const now=new Date();let age=now.getFullYear()-y;if(now.getMonth()+1<m||(now.getMonth()+1===m&&now.getDate()<d))age--;
+  return{ok:true,age:age,nation:'中国',kind:age<14?'孩':(age<24?'学':'成'),sex:(+no[16]%2)?'男':'女'};}
+ if(!no||no.length<5)return{ok:false,msg:'证件号过短'};
+ return{ok:true,age:null,nation:type==='护照'?'':'中国',kind:'成',sex:''};}
+/* 票面 */
+const ticketData=(w,t)=>({station:stName(w),no:t.no,train:t.train+'次',from:t.from,to:t.to,date:t.date,dep:t.dep,cls:t.cls,price:money(t.price),kind:t.kind||'全',reason:t.reason||''});
+function barSVG(s,wmm,hmm){const w=wmm*MM;let x=0,rects='',v=hash(s);
+ while(x<w-1){const bw=1+(v%3);v=(v*1103515245+12345)>>>0;if(v%2)rects+='<rect x="'+(x/MM)+'mm" y="0" width="'+(bw/MM)+'mm" height="'+hmm+'mm" fill="#000"/>';x+=bw+1;}
+ return '<svg width="'+wmm+'mm" height="'+hmm+'mm" xmlns="http://www.w3.org/2000/svg">'+rects+'</svg>';}
+function ticketNode(w,t,editableTicket){const d=DB.design,n=document.createElement('div');n.className='ticket';n.style.width=d.w+'mm';n.style.height=d.h+'mm';
+ const data=ticketData(w,t);
+ (d.els||[]).forEach(e=>{const el=document.createElement('div');el.className='tel'+(editableTicket?' ed':'');el.dataset.id=e.id;
+  el.style.left=e.x+'mm';el.style.top=e.y+'mm';el.style.width=e.w+'mm';el.style.fontSize=e.size+'mm';
+  el.style.fontWeight=e.bold?'700':'400';el.style.fontStyle=e.ital?'italic':'normal';el.style.color=e.color;el.style.textAlign=e.align||'left';el.style.fontFamily=fontCSS(e.font);
+  if(e.type==='bar'){el.innerHTML=barSVG(String(data[e.bind]||'0'),e.w,e.size);el.style.height=e.size+'mm';}
+  else el.textContent=e.type==='text'?e.text:String(data[e.bind]==null?'':data[e.bind]);
+  n.appendChild(el);});
+ return n;}
+function localPrint(w,tickets){const pa=$('printArea');if(!pa)return;pa.innerHTML='';tickets.forEach(t=>pa.appendChild(ticketNode(w,t,false)));
+ beep('print');setTimeout(()=>window.print(),60);}
+/* 输入守卫：打字时关闭快捷键 */
+const KB_TEXT=new Set(['text','password','number','search','tel','email','url','date','datetime-local','month','week','time','']);
+let kbComposing=false;
+function kbEditable(el){if(!el||el===document.body||el===document.documentElement)return false;
+ if(el.isContentEditable)return true;const tag=el.tagName;
+ if(tag==='TEXTAREA')return !el.readOnly&&!el.disabled;
+ if(tag==='SELECT')return !el.disabled;
+ if(tag==='INPUT'){const t=(el.getAttribute('type')||'text').toLowerCase();return KB_TEXT.has(t)&&!el.readOnly&&!el.disabled;}
+ return false;}
+function isTyping(e){const el=(e&&e.target&&e.target.tagName)?e.target:document.activeElement;
+ return kbComposing||!!(e&&e.isComposing)||kbEditable(el);}
+const KB_PASS=new Set(['Escape','Enter','Tab','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Home','End','PageUp','PageDown','Backspace','Delete','Shift','Control','Alt','Meta','CapsLock']);
+document.addEventListener('compositionstart',()=>{kbComposing=true;kbPaint();},true);
+document.addEventListener('compositionend',()=>{kbComposing=false;kbPaint();},true);
+document.addEventListener('keydown',e=>{
+ if(e.ctrlKey&&!e.metaKey&&!e.altKey&&e.key==='4')return;
+ if(e.ctrlKey||e.metaKey||e.altKey){e.stopPropagation();return;}
+ if(!isTyping(e))return;
+ if(KB_PASS.has(e.key)||/^F\d{1,2}$/.test(e.key))return;
+ e.stopPropagation();
+},true);
+function kbPaint(){const c=$('kbState');if(!c)return;
+ const busy=isTyping({target:document.activeElement});
+ c.textContent=busy?'輸入中 · 快捷鍵暫停':'快捷鍵 就緒';
+ c.title=busy?'正在输入：字母/数字快捷键已暂停（Enter / Esc / 方向键 / F1-F5 仍有效）':'快捷键已就绪';
+ c.classList.toggle('busy',busy);}
+function kbInit(){const bar=document.querySelector('.menubar');if(!bar||$('kbState'))return;
+ const chip=document.createElement('span');chip.id='kbState';chip.className='kbchip';
+ bar.insertBefore(chip,$('clock')||null);
+ document.addEventListener('focusin',kbPaint);
+ document.addEventListener('focusout',()=>setTimeout(kbPaint,0));
+ document.addEventListener('keyup',kbPaint);
+ document.addEventListener('mouseup',()=>setTimeout(kbPaint,0));
+ kbPaint();}
+/* 种子（管理端一键初始化） */
+function seedData(){const T=(code,type,from,to,dep,arr,base,cls,stops,delay)=>{const seats={};cls.forEach(c=>seats[c]={price:r5(base*MULT[c]),left:hash(code+c)%180});
+  return{code:code,type:type,from:from,to:to,dep:dep,arr:arr,delay:delay||0,seats:seats,stops:stops};};
+ return{
+  settings:{systemName:'售票系统模拟',fault:.12,respMin:150,respMax:250,presale:10,warnMin:30,announce:'交班前请完成结账，否则下一班无法开班。'},
+  stations:{s1:{id:'s1',name:'西安',code:'XAY',pinyin:'XA',office:'3947301',on:true},
+   s2:{id:'s2',name:'北京西',code:'BXP',pinyin:'BJX',office:'1000101',on:true},
+   s3:{id:'s3',name:'南京',code:'NJH',pinyin:'NJ',office:'3054101',on:true}},
+  windows:{'s1-001':{id:'s1-001',no:'001',stationId:'s1',prefix:'A',cur:21906,rollStart:21906,shift:'白班',dayEnd:'16:00',nightEnd:'00:00',seat:'硬座',on:true,hb:0},
+   's1-006':{id:'s1-006',no:'006',stationId:'s1',prefix:'A',cur:13823,rollStart:13808,shift:'白班',dayEnd:'16:00',nightEnd:'00:00',seat:'硬卧',on:true,hb:0},
+   's2-002':{id:'s2-002',no:'002',stationId:'s2',prefix:'B',cur:30112,rollStart:30112,shift:'白班',dayEnd:'16:00',nightEnd:'00:00',seat:'硬座',on:true,hb:0}},
+  trains:{
+   K1032:T('K1032','K','西安','贵阳','18:42','次日17:07',152.5,['硬座','软座','硬卧','软卧','无座'],[{no:1,st:'西安',arr:'--',dep:'18:42',km:0},{no:2,st:'安康',arr:'21:30',dep:'21:38',km:259},{no:3,st:'重庆北',arr:'05:12',dep:'05:30',km:790},{no:4,st:'贵阳',arr:'17:07',dep:'--',km:1290}]),
+   K378:T('K378','K','西安','南京','20:36','次日07:21',2
