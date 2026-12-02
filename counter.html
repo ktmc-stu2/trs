@@ -1,23 +1,23 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>售票系统模拟 · 终端</title>
+<title>西安站 售票终端</title>
 <link rel="stylesheet" href="css/retro.css" onerror="document.getElementById('cssFail').style.display='block'">
 <style>#cssFail{display:none;position:fixed;top:0;left:0;right:0;background:#a03030;color:#fff;padding:8px 14px;font:14px Arial,"SimSun";z-index:999}</style>
-</head><body>
-<div id="cssFail">样式表 css/retro.css 载入失败：请确认档案位于 css/retro.css。</div>
+</head><body style="background:#3a6ea5">
+<div id="cssFail">样式表 css/retro.css 载入失败。</div>
 <div class="win" id="app" style="width:1030px;max-width:98vw">
- <div class="titlebar"><span class="ticon">▣</span><span class="tt" id="tbText">载入中…</span><span class="crh" id="crh" hidden>和谐号 CRH</span>
+ <div class="titlebar"><span class="ticon">▣</span><span class="tt" id="tbText">载入中…</span><span class="crh" id="crh" hidden>和谐号</span>
   <span class="wbtns"><b>—</b><b>□</b><b class="x" id="tbExit">✕</b></span></div>
- <div class="menubar"><span class="mi" data-m="sale">售票[ G ]</span><span class="mi" data-m="aux">辅助[ A ]</span><span class="mi" data-m="make">制票[ V ]</span>
+ <div class="menubar">
+  <span class="mi" data-m="sale">售票[ G ]</span><span class="mi" data-m="aux">辅助[ A ]</span><span class="mi" data-m="make">制票[ V ]</span>
   <span class="mi" data-m="proc">处理[ L ]</span><span class="mi" data-m="query">查询[ U ]</span><span class="mi" data-m="shift">交班[ X ]</span><span class="mi" data-m="help">帮助[ B ]</span>
   <button class="sndBtn" id="snd">🔊 声音</button><span id="clock"></span></div>
- <div class="authbar"><span class="chip" id="abRole">—</span><span id="abName">—</span><span id="abWin">—</span><button id="abOut">登出</button></div>
  <div class="fbar">
   <div class="fgrp"><label>F1.日 期</label><input id="f1" maxlength="8" readonly></div>
   <div class="fgrp"><label>F2.车 次</label><input id="f2"></div>
   <div class="fgrp"><label>F3.发 站</label><input id="f3"></div>
   <div class="fgrp"><label>F4.到 站</label><input id="f4"></div>
   <div class="fgrp"><label>F5.票种票额</label><input id="f5" value="1"></div></div>
- <div class="gridwrap"><table class="gt"><thead><tr><th>序号</th><th>批号</th><th>日期</th><th>车次</th><th>发 站</th><th>到 站</th><th>开点</th><th>席别</th><th>铺</th><th>单价</th><th>张数</th><th>小计</th><th>票种</th><th>事由</th><th>状态</th></tr></thead><tbody id="gtbody"></tbody></table></div>
+ <div class="gridwrap"><table class="gt"><thead><tr><th>序号</th><th>日期</th><th>车次</th><th>发 站</th><th>发点</th><th>到 站</th><th>到 时</th><th>车厢</th><th>席位</th><th>席别</th><th>票 价</th><th>备注</th><th>票种</th><th>事由</th><th>状态</th></tr></thead><tbody id="gtbody"></tbody></table></div>
  <div class="footer">
   <div class="sums">已制 <b id="sPrN">0</b> 张 票价 <b id="sPrA">0.00</b> 元 &nbsp;&nbsp; 共 <b id="sToN">0</b> 张 票价 <b id="sToA">0.00</b> 元</div>
   <div class="frow"><button id="btnSeat">硬座[R]</button><button id="btnPrint">印票[N]</button><button id="btnCancel">取消[E]</button>
@@ -26,14 +26,15 @@
    <span class="lbl">收款</span><input class="fin" id="inPay"><span class="red" id="sChange" style="font-weight:700"></span></div>
   <div class="resp">响应时间: <span id="sResp"></span></div></div></div>
 <div id="menuPop" class="menupop" hidden></div>
-<div class="dlg narrow" id="dlgShift" hidden><div class="dtitle">班次选定</div><div class="dbody center">
- <fieldset style="text-align:left;width:80%;margin:0 auto 10px"><legend>班次</legend>
-  <label style="display:block;margin:6px 0"><input type="radio" name="sh" value="夜班">夜班[2]</label>
-  <label style="display:block;margin:6px 0"><input type="radio" name="sh" value="白班" checked>白班[3]</label></fieldset>
- <div class="line"><span class="bl">记账日期</span><b class="blue" id="shAcc"></b></div>
- <div class="line"><span class="bl">上班日期</span><b class="blue" id="shWork"></b></div>
- <div class="line"><span class="bl">当前时间</span><b class="blue" id="shNow"></b></div>
- <div class="btns" style="margin-top:10px"><button class="pri" id="shOk">确定[Q]</button></div></div></div>
+<div class="dlg narrow" id="dlgShift" hidden><div class="dtitle">班次选定 <button class="dx" data-close="dlgShift">✕</button></div>
+ <div class="dbody"><div class="shgrid">
+  <fieldset><legend>班次选择</legend>
+   <label style="display:block;margin:8px 0"><input type="radio" name="sh" value="夜班">夜班 [2]</label>
+   <label style="display:block;margin:8px 0"><input type="radio" name="sh" value="白班" checked>白班 [3]</label></fieldset>
+  <div><div class="btns" style="justify-content:flex-start;margin-bottom:12px"><button class="pri" id="shOk">确定[Q]</button></div>
+   <div class="line"><span class="bl">记账日期</span><span class="bluebox" id="shAcc"></span></div>
+   <div class="line"><span class="bl">上班日期</span><span class="bluebox" id="shWork"></span></div>
+   <div class="line"><span class="bl">当前时间</span><span class="bluebox" id="shNow"></span></div></div></div></div></div>
 <div class="dlg narrow" id="dlgDate" hidden><div class="dtitle">日期选择 <button class="dx" data-close="dlgDate">✕</button></div>
  <div class="dbody"><div class="listbox" id="dtB"></div><div class="btns" style="margin-top:10px"><button class="pri" id="dtOk">确定[Q]</button><button data-close="dlgDate">返回[F]</button></div></div></div>
 <div class="dlg narrow" id="dlgStation" hidden><div class="dtitle">车站查询 <button class="dx" data-close="dlgStation">✕</button></div>
@@ -42,7 +43,7 @@
 <div class="dlg narrow" id="dlgSeat" hidden><div class="dtitle">席别选择 <button class="dx" data-close="dlgSeat">✕</button></div>
  <div class="dbody"><table class="qtab"><thead><tr><th>席别</th><th>票价</th><th>余票</th></tr></thead><tbody id="seB"></tbody></table>
   <div class="btns"><button class="pri" id="seOk">确定[Q]</button><button data-close="dlgSeat">返回[F]</button></div></div></div>
-<div class="dlg wide" id="dlgAvail" hidden><div class="dtitle">到站余票查询 <button class="dx" data-close="dlgAvail">✕</button></div>
+<div class="dlg wide" id="dlgAvail" hidden><div class="dtitle">余票查询 <button class="dx" data-close="dlgAvail">✕</button></div>
  <div class="dbody"><table class="qtab"><thead><tr><th>序号</th><th>车次</th><th>发站</th><th>到站</th><th>开点</th><th>硬座</th><th>软座</th><th>硬卧</th><th>软卧</th><th>无座</th><th>二等</th><th>一等</th><th>商务</th></tr></thead><tbody id="avB"></tbody></table>
   <div class="qsum">选中行回车带入 F2/F3/F4</div><div class="btns"><button data-close="dlgAvail">返回[F]</button></div></div></div>
 <div class="dlg" id="dlgTime" hidden><div class="dtitle">列车时刻表 <button class="dx" data-close="dlgTime">✕</button></div>
@@ -90,7 +91,7 @@
  <div class="dbody"><table class="qtab"><thead><tr><th>序号</th><th>票号</th><th>车次</th><th>票种</th><th>状态</th><th>票价(元)</th></tr></thead><tbody id="qiBody"></tbody></table>
   <div class="qsum">共 <b class="red" id="qiN">0</b> 张 &nbsp; 票款合计 <b class="red" id="qiA">0.00</b> 元</div>
   <div class="btns"><button data-close="qryI">返回[F]</button></div></div></div>
-<div class="dlg" id="qryV" hidden><div class="dtitle">废票查询窗口 <button class="dx" data-close="qryV">✕</button></div>
+<div class="dlg" id="qryV" hidden><div class="dtitle">废票一览 <button class="dx" data-close="qryV">✕</button></div>
  <div class="dbody"><table class="qtab"><thead><tr><th>序号</th><th>记账号(下票号)</th><th>印刷号(上票号)</th><th>废票原因</th></tr></thead><tbody id="qvBody"></tbody></table>
   <div class="qsum">共 <b class="blue" id="qvN">0</b> 张</div><div class="btns"><button data-close="qryV">返回[F]</button></div></div></div>
 <div class="dlg" id="qryS" hidden><div class="dtitle">本班结账记录 <button class="dx" data-close="qryS">✕</button></div>
@@ -100,7 +101,11 @@
  <div class="dbody"><div class="line"><span class="bl">证件号</span><input id="qoId" style="width:240px"><button id="qoDo">检索[H]</button></div>
   <table class="qtab"><thead><tr><th>序号</th><th>票号</th><th>日期</th><th>车次</th><th>发→到</th><th>席别</th><th>票价</th><th>状态</th><th>窗口</th></tr></thead><tbody id="qoB"></tbody></table>
   <div class="btns"><button data-close="qryO">返回[F]</button></div></div></div>
-<div class="dlg" id="dlgId" hidden><div class="dtitle">旅客信息核验 <button class="dx" data-close="dlgId">✕</button></div>
+<div class="dlg wide" id="dlgTx" hidden><div class="dtitle">交易显示 <button class="dx" data-close="dlgTx">✕</button></div>
+ <div class="dbody"><table class="qtab"><thead><tr><th>序号</th><th>批号</th><th>日期</th><th>车次</th><th>发站</th><th>到站</th><th>开点</th><th>席别</th><th>铺</th><th>单价</th><th>张数</th><th>小计</th><th>票种</th><th>事由</th><th>状态</th></tr></thead><tbody id="txBody"></tbody></table>
+  <div class="qsum">共 <b class="blue" id="txN">0</b> 张 票价 <b class="red" id="txA">0.00</b> 元</div>
+  <div class="btns"><button data-close="dlgTx">返回[F]</button></div></div></div>
+<div class="dlg" id="dlgId" hidden><div class="dtitle">用户信息核验 / 预采集 <button class="dx" data-close="dlgId">✕</button></div>
  <div class="dbody"><div class="frm2">
   <label>证件类型</label><select id="idType"></select><label>证件号</label><input id="idNo">
   <label>姓名</label><input id="idName"><label>国籍</label><input id="idNation" value="中国">
@@ -121,10 +126,10 @@
  <div class="dbody"><div class="frm2"><label>学生证号</label><input id="stuNo"><label>优惠区间</label><input id="stuRange">
   <label>核验</label><b class="blue" id="stuStat">未核验</b></div>
   <div class="btns" style="margin-top:10px"><button id="stuVerify">核验[H]</button><button class="pri" id="stuOk">确定[Q]</button><button data-close="dlgStudent">返回[F]</button></div></div></div>
-<div class="dlg narrow" id="dlgChild" hidden><div class="dtitle">孩票 <button class="dx" data-close="dlgChild">✕</button></div>
+<div class="dlg narrow" id="dlgChild" hidden><div class="dtitle">售同席孩票 <button class="dx" data-close="dlgChild">✕</button></div>
  <div class="dbody"><div class="frm2"><label>随同成人证件</label><input id="chAdult"><label>身高cm</label><input id="chHeight" type="number" value="130"></div>
   <div class="btns" style="margin-top:10px"><button class="pri" id="chOk">确定[Q]</button><button data-close="dlgChild">返回[F]</button></div></div></div>
-<div class="dlg narrow" id="dlgDisc" hidden><div class="dtitle">折扣方式 <button class="dx" data-close="dlgDisc">✕</button></div>
+<div class="dlg narrow" id="dlgDisc" hidden><div class="dtitle">售优惠票 · 折扣方式 <button class="dx" data-close="dlgDisc">✕</button></div>
  <div class="dbody"><div class="line"><span class="bl">折扣率</span><select id="dcRate"><option value="1">无折扣</option><option value="0.95">95折</option><option value="0.9">9折</option><option value="0.8">8折</option><option value="0.5">5折</option></select></div>
   <div class="btns"><button class="pri" id="dcOk">应用到选中行[Q]</button><button data-close="dlgDisc">返回[F]</button></div></div></div>
 <div class="dlg narrow" id="dlgPay" hidden><div class="dtitle">收款 <button class="dx" data-close="dlgPay">✕</button></div>
@@ -136,15 +141,17 @@
   <div class="btns"><button class="pri" id="pyOk">确定[Q]</button><button data-close="dlgPay">返回[F]</button></div></div></div>
 <div class="dlg wide" id="dlgVisa" hidden><div class="dtitle">签证 / 改签 <button class="dx" data-close="dlgVisa">✕</button></div>
  <div class="dbody"><div class="line"><span class="bl">证件号</span><input id="vsId" style="width:240px"><button id="vsSearch">检索[H]</button>
-  <span class="bl" style="margin-left:14px">改签至车次</span><b class="blue" id="vsTarget">—</b></div>
+  <span class="bl" style="margin-left:14px">签证种类</span><b class="blue" id="vsKind">始发</b>
+  <span class="bl" style="margin-left:14px">改签至</span><b class="blue" id="vsTarget">—</b></div>
   <table class="qtab"><thead><tr><th>序号</th><th>票号</th><th>日期</th><th>车次</th><th>发→到</th><th>席别</th><th>票价</th><th>状态</th></tr></thead><tbody id="vsB"></tbody></table>
   <div class="warnY" id="vsNote"></div>
   <div class="btns"><button class="pri" id="vsDo">改签[J]</button><button data-close="dlgVisa">返回[F]</button></div></div></div>
 <div class="dlg narrow" id="dlgThrough" hidden><div class="dtitle">通票 / 经由 <button class="dx" data-close="dlgThrough">✕</button></div>
- <div class="dbody"><div class="frm2"><label>终到站</label><input id="thTo"><label>经由(逗号)</label><input id="thVia" placeholder="宝鸡,广元"></div>
+ <div class="dbody"><div class="frm2"><label>通票种类</label><input id="thKind" readonly><label>终到站</label><input id="thTo">
+  <label>经由(逗号)</label><input id="thVia" placeholder="宝鸡,广元"><label></label><span></span></div>
   <div class="qsum" id="thSum">—</div>
   <div class="btns"><button id="thCalc">计算[H]</button><button class="pri" id="thOk">确定[Q]</button><button data-close="dlgThrough">返回[F]</button></div></div></div>
-<div class="dlg small" id="dlgAuth" hidden><div class="dtitle">特殊功能授权 <button class="dx" data-close="dlgAuth">✕</button></div>
+<div class="dlg small" id="dlgAuth" hidden><div class="dtitle">特殊功能赋权 <button class="dx" data-close="dlgAuth">✕</button></div>
  <div class="dbody"><div class="warnP" id="auWhy">需主管授权</div>
   <div class="frm"><label>主管工号</label><input id="auUid"><label>密码</label><input id="auPw" type="password"></div>
   <div class="btns" style="margin-top:12px"><button class="pri" id="auOk">授权[Q]</button><button data-close="dlgAuth">取消[F]</button></div></div></div>
