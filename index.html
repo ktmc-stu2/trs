@@ -1,0 +1,84 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>售票系统模拟 · 登录</title><link rel="stylesheet" href="css/retro.css"></head>
+<body><div class="win loginwin">
+ <div class="titlebar"><span class="ticon">▣</span><span class="tt" id="lgTitle">售票窗口</span>
+  <span class="wbtns"><b>—</b><b>□</b><b class="x" id="lgX">✕</b></span></div>
+ <div class="menubar"><span class="mi" id="mHelp">帮助[ B ]</span>
+  <button class="sndBtn" id="snd">🔊 声音</button><span id="clock"></span></div>
+ <div class="lgbody">
+  <div class="lgleft">
+   <div><h1 id="lgSys">售票系统模拟</h1><div class="sub">铁路客票发售终端 · 工号登录</div></div>
+   <div class="meta" id="lgMeta">输入工号后自动识别车站 / 窗口 / 姓名。<br>车站与窗口信息由管理台配置。</div>
+  </div>
+  <div class="lgright">
+   <div class="frm">
+    <label>工号[G]</label><input id="lgUid" autocomplete="off">
+    <label>姓名</label><input id="lgName" class="ro" readonly>
+    <label>密码[M]</label><input id="lgPw" type="password">
+    <label>车站</label><input id="lgStation" class="ro" readonly>
+    <label>窗口</label><select id="lgWin" disabled></select>
+   </div>
+   <div class="next"><div class="l">下一张票号</div><span class="bignum" id="lgNext">——————</span></div>
+   <div class="btns"><button class="pri" id="lgBtn">登录[L]</button><button id="lgQuit">退出[Q]</button></div>
+   <p style="font-size:12px;color:var(--mid);margin:10px 0 0">管理员 999999 / admin · 售票员 34680·34731·34732·34733 / 123456</p>
+  </div>
+ </div>
+</div>
+<div class="dlg small" id="msgbox" hidden><div class="dtitle">提示 <button class="dx" id="mbX">✕</button></div>
+ <div class="dbody mbox"><span class="micon" id="mbIcon">ⓘ</span><span class="mtext" id="mbText"></span>
+  <div class="btns" id="mbBtns"></div></div></div>
+<script src="js/store.js"></script>
+<script>
+let resolved=null;
+function msg(text){$('mbText').textContent=text;const bb=$('mbBtns');bb.innerHTML='';
+ const b=document.createElement('button');b.textContent='确定';b.onclick=()=>$('msgbox').hidden=true;bb.appendChild(b);
+ $('msgbox').hidden=false;beep('err');}
+$('mbX').onclick=()=>$('msgbox').hidden=true;
+function resolve(){
+ const u=user($('lgUid').value.trim());resolved=null;
+ $('lgName').value='';$('lgStation').value='';$('lgNext').textContent='——————';
+ const sel=$('lgWin');sel.innerHTML='';sel.disabled=true;
+ if(!u)return;
+ $('lgName').value=u.name;
+ if(!u.on){$('lgStation').value='账号已停用';return;}
+ resolved=u;
+ if(u.role==='admin'){sel.disabled=false;
+  DB.windows.filter(w=>w.on).forEach(w=>sel.insertAdjacentHTML('beforeend','<option value="'+w.id+'">'+stName(w)+' '+w.no+'号</option>'));
+  sel.value=u.winId||DB.windows[0].id;
+ }else{sel.insertAdjacentHTML('beforeend','<option value="'+u.winId+'">'+(win(u.winId)?win(u.winId).no:'')+'号</option>');}
+ paintNext();}
+function paintNext(){if(!resolved)return;
+ const w=win(resolved.role==='admin'?$('lgWin').value:resolved.winId);
+ if(!w){$('lgStation').value='未分配窗口';return;}
+ $('lgStation').value=stName(w);
+ $('lgNext').textContent=tno(w.prefix,w.cur);
+ $('lgMeta').innerHTML='车站 <b>'+esc(stName(w))+'</b> · 窗口 <b>'+w.no+'</b> · 班次 '+w.shift
+  +'<br>售票处 '+esc((station(w.stationId)||{}).office||'')+' · 电报码 '+esc((station(w.stationId)||{}).code||'')
+  +'<br>角色 '+(resolved.role==='admin'?'管理员':'售票员')+' · 状态 启用';}
+$('lgUid').oninput=resolve;$('lgWin').onchange=paintNext;
+function doLogin(){
+ if(!resolved){msg('工号不存在或已停用。');return;}
+ if($('lgPw').value!==resolved.pw){msg('密码错误。');return;}
+ const winId=resolved.role==='admin'?$('lgWin').value:resolved.winId;
+ const w=win(winId);
+ if(!w||!w.on){msg('该窗口未启用，请联系管理员。');return;}
+ setSess({uid:resolved.uid,role:resolved.role,winId});beep('ok');
+ location.href=resolved.role==='admin'?'admin.html':'counter.html';}
+$('lgBtn').onclick=doLogin;
+$('lgQuit').onclick=()=>{$('lgUid').value='';$('lgPw').value='';resolve();beep('key');};
+$('lgX').onclick=() =>msg('请使用 退出[Q] 清空登录信息。');
+$('mHelp').onclick=()=>msg('工号[G] 焦点 · 密码[M] 焦点 · 登录[L] · 退出[Q]。车站/窗口/票卷由管理台按工号配置。');
+$('snd').onclick=()=>setMuted(!muted);
+document.addEventListener('keydown',e=>{
+ if(!$('msgbox').hidden){if(e.key==='Enter'||e.key==='Escape')$('mbX').click();return;}
+ const k=e.key.toLowerCase();
+ if(k==='g'){$('lgUid').focus();e.preventDefault();}
+ if(k==='m'){$('lgPw').focus();e.preventDefault();}
+ if(k==='l')doLogin();
+ if(k==='q')$('lgQuit').click();
+ if(e.key==='Enter'&&document.activeElement===$('lgPw'))doLogin();});
+setInterval(()=>{const d=new Date();$('clock').textContent=ymd(d)+' '+hm(d)+':'+pad(d.getSeconds(),2);},1000);
+$('lgSys').textContent=DB.settings.systemName;
+setMuted(muted);resolve();
+</script></body></html>
