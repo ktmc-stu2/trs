@@ -6,18 +6,19 @@
 <div id="cssFail">样式表 css/retro.css 载入失败：请确认档案位于 css/retro.css。</div>
 <div class="win" style="width:470px;max-width:96vw">
  <div class="titlebar"><span class="ticon">▣</span><span class="tt">登录 — 售票窗口</span><span class="wbtns"><b>—</b><b>□</b><b class="x" id="lgX">✕</b></span></div>
- <div class="menubar"><span class="mi" id="mHelp">帮助[ B ]</span><button class="sndBtn" id="snd">🔊 声音</button><span id="clock"></span></div>
+ <div class="menubar"><span class="mi" id="mHelp">帮助[ B ]</span><button class="sndBtn" id="snd">🔊 声音</button><span id="kbChip"></span><span id="clock"></span></div>
  <div class="dbody">
   <div class="frm" style="max-width:360px;margin:0 auto">
    <label for="lgUid">工号[G]</label><input id="lgUid" autocomplete="off">
    <label for="lgName">姓名</label><input id="lgName" readonly>
-   <label for="lgPw">密码[M]</label><input id="lgPw" type="password" disabled>
+   <label for="lgPw">密码[M]</label><input id="lgPw" type="password">
    <label for="lgStat">状态</label><input id="lgStat" readonly>
   </div>
-  <div class="center" style="margin:14px 0 6px"><div style="font-size:12px;color:var(--mid);font-weight:700">下一张票号</div>
-   <span class="bignum" id="lgNext"></span></div>
-  <div class="btns"><button class="pri" id="lgBtn" disabled>登录[L]</button><button id="lgQuit">退出[Q]</button></div>
-  <p style="font-size:12px;color:var(--mid);text-align:center;margin:12px 0 4px" id="lgHint">输入工号后按 Enter 载入姓名/状态，再输入密码。</p>
+  <div class="center" style="margin:12px 0 4px"><div style="font-size:12px;color:var(--mid);font-weight:700">下一张票号</div>
+   <span class="bignum" id="lgNext" style="font-size:20px;padding:2px 14px">——————</span></div>
+  <p id="lgErr" style="display:none;color:#c00000;font-weight:700;text-align:center;margin:6px 0;min-height:18px"></p>
+  <div class="btns"><button class="pri" id="lgBtn">登录[L]</button><button id="lgQuit">退出[Q]</button></div>
+  <p style="font-size:12px;color:var(--mid);text-align:center;margin:12px 0 4px" id="lgHint">输入工号后按 Enter 载入姓名/状态；或直接输入密码后按 登录[L]。</p>
  </div>
 </div>
 <div class="dlg narrow" id="dlgShift" hidden><div class="dtitle">班次选定 <button class="dx" id="shX">✕</button></div>
@@ -36,63 +37,90 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 <script src="js/config.js"></script><script src="js/auth.js"></script><script src="js/db.js"></script>
 <script>
-let logged=false;
+let logged=false,probedFor='';
 function msg(t){$('mbText').textContent=t;const b=document.createElement('button');b.textContent='确定';b.onclick=()=>$('msgbox').hidden=true;
  $('mbBtns').innerHTML='';$('mbBtns').appendChild(b);$('msgbox').hidden=false;beep('err');}
 $('mbX').onclick=()=>$('msgbox').hidden=true;
 $('snd').onclick=()=>setMuted(!muted);setMuted(muted);
-if(!AU.ok){$('lgHint').textContent='尚未设定 Firebase：请把 js/config.js 的占位换成 Console 的 config。';$('lgStat').value='未连线';}
+function err(line){const e=$('lgErr');if(!line){e.style.display='none';e.textContent='';return;}
+ e.style.display='block';e.textContent=line;beep('err');}
+function mapAuthErr(code){const m={
+ 'auth/invalid-email':'電郵格式不正確。',
+ 'auth/user-not-found':'找不到帳戶：工号不存在（'+$('lgUid').value.trim()+'@trs.sim）。',
+ 'auth/wrong-password':'密碼錯誤。',
+ 'auth/invalid-credential':'電郵或密碼錯誤。',
+ 'auth/invalid-login-credentials':'電郵或密碼錯誤。',
+ 'auth/weak-password':'密碼至少 6 個字元。',
+ 'auth/too-many-requests':'嘗試次數過多，請稍後再試。',
+ 'auth/network-request-failed':'網絡連線失敗。',
+ 'auth/operation-not-allowed':'未啟用電郵密碼登入：請到 Firebase Console → Authentication → Sign-in method 開啟。',
+ 'auth/api-key-not-valid.-please-pass-a-valid-api-key':'系統設定錯誤：Firebase API key 無效，請檢查 js/config.js。',
+ 'auth/configuration-not-found':'專案 Auth 尚未初始化：請到 Authentication 頁按 Get started。'};
+ return m[code]||('登入失敗：'+code);}
+if(!AU.ok)err('Firebase 未連線：請檢查 js/config.js 是否已貼上 Console 的 config。');
 function accDate(shift){const d=new Date();if(shift==='夜班')d.setDate(d.getDate()+1);return d.getFullYear()+'/'+pad(d.getMonth()+1,2)+'/'+pad(d.getDate(),2);}
 function paintShift(){$('shAcc').textContent=accDate(document.querySelector('#dlgShift input[name=sh]:checked').value);
  $('shWork').textContent=ymd(new Date()).replace(/(\d{4})(\d{2})(\d{2})/,'$1/$2/$3');}
 document.querySelectorAll('#dlgShift input[name=sh]').forEach(r=>r.onchange=paintShift);
 setInterval(()=>{const d=new Date();$('clock').textContent=ymd(d)+' '+hm(d)+':'+pad(d.getSeconds(),2);
  if(!$('dlgShift').hidden)$('shNow').textContent=hm(d)+':'+pad(d.getSeconds(),2);},1000);
-function doProbe(){const no=$('lgUid').value.trim();if(!no||!AU.ok)return;
- $('lgName').value='载入中…';$('lgStat').value='载入中…';beep('key');
- firebase.database().ref('trs/publicIndex/'+no).once('value').then(s=>{const v=s.val();
-  $('lgPw').disabled=false;$('lgBtn').disabled=false;
-  if(v){$('lgName').value=v.name||'';$('lgStat').value=v.label||'';$('lgNext').textContent=v.next||'';
-   $('lgHint').textContent='摘要已载入：'+(v.station||'')+' '+ (v.win||'')+'号窗口。请输入密码后登录。';}
-  else{$('lgName').value='';$('lgStat').value='无公开摘要';
-   $('lgHint').textContent='查无公开摘要：仍可直接输入密码登入（管理员开启管理台后会自动修补）。';}
-  $('lgPw').focus();
- }).catch(e=>{$('lgName').value='';$('lgStat').value='读取失败';$('lgPw').disabled=false;$('lgBtn').disabled=false;
-  $('lgHint').textContent='摘要读取失败：'+(e&&e.code||e);$('lgPw').focus();});}
-$('lgUid').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();doProbe();}});
-function doLogin(){if(!AU.ok){msg('请先设定 config.js。');return;}
- const no=$('lgUid').value.trim();if(!no){msg('请输入工号。');return;}
- if($('lgPw').disabled){doProbe();return;}
- AU.login(no,$('lgPw').value).then(()=>beep('ok')).catch(e=>{beep('err');
-  msg((e.code==='auth/wrong-password'||e.code==='auth/invalid-credential')?'密码错误。':(e.code==='auth/user-not-found'?'工号不存在。':e.message));});}
+function doProbe(){const no=$('lgUid').value.trim();
+ if(!no){err('請先輸入工号。');return Promise.resolve(false);}
+ if(!AU.ok){err('Firebase 未連線。');return Promise.resolve(false);}
+ if(probedFor===no)return Promise.resolve(true);
+ $('lgName').value='載入中…';$('lgStat').value='載入中…';$('lgHint').textContent='正在讀取工号摘要…';
+ return firebase.database().ref('trs/publicIndex/'+no).once('value').then(s=>{const v=s.val();probedFor=no;
+  if(v){$('lgName').value=v.name||'';$('lgStat').value=v.label||'';$('lgNext').textContent=v.next||'——————';
+   $('lgHint').textContent='摘要已載入：'+(v.station||'')+' '+(v.win||'')+'号窗口 · '+(v.role||'')+'。請輸入密碼後登錄。';}
+  else{$('lgName').value='';$('lgStat').value='无公开摘要';$('lgNext').textContent='——————';
+   $('lgHint').textContent='查無公開摘要（不影響登入）：請直接輸入密碼。管理員開啟管理台後會自動修補。';}
+  err('');return true;
+ }).catch(e=>{probedFor=no;$('lgName').value='';$('lgStat').value='摘要讀取失敗';
+  $('lgHint').textContent='摘要讀取失敗（'+((e&&e.code)||e)+'），不影響登入：請直接輸入密碼。';return true;});}
+async function doLogin(){
+ err('');
+ const no=$('lgUid').value.trim();
+ if(!no){err('請先輸入工号。');$('lgUid').focus();return;}
+ if(!AU.ok){err('Firebase 未連線：請檢查 js/config.js。');return;}
+ if(probedFor!==no){const ok=await doProbe();if(!ok)return;}
+ const pw=$('lgPw').value;
+ if(!pw){err('請輸入密碼。');$('lgPw').focus();return;}
+ $('lgBtn').disabled=true;$('lgHint').textContent='驗證中…';
+ try{await AU.login(no,pw);}
+ catch(e){$('lgBtn').disabled=false;$('lgHint').textContent='輸入工号後按 Enter 載入姓名/状态；或直接輸入密碼後按 登錄[L]。';err(mapAuthErr(e&&e.code));}
+}
+$('lgUid').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();doProbe().then(ok=>{if(ok)$('lgPw').focus();});}});
+$('lgPw').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();doLogin();}});
 $('lgBtn').onclick=doLogin;
 $('lgQuit').onclick=()=>{AU.signOut().catch(()=>{});location.reload();};
-$('lgX').onclick=()=>msg('请使用 退出[Q]。');
+$('lgX').onclick=()=>msg('請使用 退出[Q]。');
 $('shX').onclick=()=>AU.signOut().then(()=>location.reload());
 $('shOk').onclick=()=>{const v=document.querySelector('#dlgShift input[name=sh]:checked').value;
  sessionStorage.setItem('trs.shiftVal',v);beep('ok');
  location.href=(AU.role==='admin')?'admin.html':'counter.html';};
-$('mHelp').onclick=()=>msg('工号[G] · Enter 载入摘要 · 密码[M] · 登录[L] · 退出[Q]。窗口/车站由本机绑定决定。');
+$('mHelp').onclick=()=>msg('工号[G] · Enter 載入摘要 · 密碼[M] · 登錄[L] · 退出[Q]。視窗/車站由本機綁定決定；登入錯誤會以紅字顯示原因。');
 AU.start(st=>{
- if(!st||!st.user)return;
- if(!st.profile){msg('查无帐户档案：请联系管理员。');AU.signOut();return;}
- if(!st.approved){msg('帐户状态：'+(st.profile.status||'待批准')+'，请联系管理员批准。');AU.signOut();return;}
+ if(!st||!st.user){return;}
+ if(!st.profile){err('查無帳戶檔案：請聯絡管理員於 RTDB 建立 clerks/{uid}。');AU.signOut();return;}
+ if(!st.approved){err('帳戶狀態：'+(st.profile.status||'待批准')+'，請聯絡管理員批准。');AU.signOut();return;}
  if(st.role==='admin'){location.href='admin.html';return;}
  if(logged)return;logged=true;
  $('lgUid').type='password';$('lgUid').classList.add('pink');$('lgName').classList.add('pink');
  $('lgName').value=(st.profile.bureau||'')+(st.profile.stationName||'')+'站';
- $('lgNext').textContent=st.profile.nextNo||'';
- paintShift();$('dlgShift').hidden=false;});
-document.addEventListener('keydown',e=>{if(!$('msgbox').hidden){if(e.key==='Enter'||e.key==='Escape')$('mbX').click();return;}
+ $('lgStat').value='已登入';
+ if(st.profile.nextNo)$('lgNext').textContent=st.profile.nextNo;
+ paintShift();$('shNow').textContent=hm(new Date())+':'+pad(new Date().getSeconds(),2);
+ $('dlgShift').hidden=false;});
+document.addEventListener('keydown',e=>{
+ if(!$('msgbox').hidden){if(e.key==='Enter'||e.key==='Escape')$('mbX').click();return;}
  if(!$('dlgShift').hidden){const k=e.key.toLowerCase();
   if(k==='2'){document.querySelector('#dlgShift input[name=sh][value=夜班]').checked=true;paintShift();}
   if(k==='3'){document.querySelector('#dlgShift input[name=sh][value=白班]').checked=true;paintShift();}
   if(k==='q'||e.key==='Enter')$('shOk').click();return;}
  const k=e.key.toLowerCase();
  if(k==='g'){$('lgUid').focus();e.preventDefault();}
- if(k==='m'&&!$('lgPw').disabled){$('lgPw').focus();e.preventDefault();}
- if(k==='l'&&!$('lgBtn').disabled)doLogin();
- if(k==='q')$('lgQuit').click();
- if(e.key==='Enter'&&document.activeElement===$('lgPw'))doLogin();});
+ if(k==='m'){$('lgPw').focus();e.preventDefault();}
+ if(k==='l')doLogin();
+ if(k==='q')$('lgQuit').click();});
 kbInit();$('lgUid').focus();
 </script></body></html>
