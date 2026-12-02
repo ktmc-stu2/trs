@@ -1,4 +1,4 @@
-/* 管理台 · 用户不再分配窗口；站点/窗口由本机绑定（系统设置可改） */
+/* 管理台 v7 · 车站抽屉接入全国车站表 · 车次票价新增「交路导入」（emu-log 本地服务 / 粘贴 JSON） */
 AU.require('admin',(err,st)=>{if(err){location.href='index.html#'+err;return;}boot(st);});
 function boot(ST0){
 $('abName').textContent=ST0.profile.name+'（'+ST0.uidNo+'）';
@@ -53,7 +53,6 @@ function paintWin(){const q=($('winQ').value||'').toLowerCase();let l=arrOf(DB.w
    Promise.all([removeNode('windows/'+w.id),removeNode('issued/'+w.id),removeNode('voids/'+w.id),removeNode('sets/'+w.id)]).then(()=>toast('已删除窗口 '+w.no));});
   td.append(e,t,d);b.appendChild(tr);});}
 $('winQ').oninput=paintWin;$('winAdd').onclick=()=>openDrawer('win',null);bindSort('win',paintWin);
-/* 用户表：不再含车站/窗口列（站点由本机绑定） */
 (function rebuildUsrHead(){const th=document.querySelector('#s-usr thead tr');if(!th)return;
  th.innerHTML='<th><input type="checkbox" id="usrAll"></th><th data-k="uidNo">工号</th><th data-k="name">姓名</th><th data-k="role">角色</th><th data-k="status">状态</th><th>操作</th>';})();
 function paintUsr(){const q=($('usrQ').value||'').toLowerCase(),role=$('usrRole').value;
@@ -88,6 +87,61 @@ function paintTrn(){const q=($('trnQ').value||'').toLowerCase();let l=arrOf(DB.t
   const d=document.createElement('button');d.className='dgr';d.textContent='删除';d.onclick=()=>msg('?','删除车次 '+t.code+'?','yn',()=>removeNode('trains/'+t.code).then(()=>toast('已删除车次 '+t.code)));
   td.append(e,d);b.appendChild(tr);});}
 $('trnQ').oninput=paintTrn;$('trnAdd').onclick=()=>openDrawer('trn',null);bindSort('trn',paintTrn);
+/* ===== 交路导入（emu-log 本地服务 / 粘贴 JSON） ===== */
+(function injectRouteImport(){const sec=document.querySelector('#s-trn');if(!sec||$('rtCard'))return;
+ const card=document.createElement('div');card.className='card';card.id='rtCard';
+ card.innerHTML='<h3>交路导入（emu-log / JSON）</h3>'
+  +'<div class="frm" style="max-width:760px">'
+  +'<label>来源</label><select id="rtMode"><option value="paste">粘贴 JSON</option><option value="fetch">emu-log 本地服务</option></select>'
+  +'<label>服务 URL</label><input id="rtUrl" value="http://127.0.0.1:8080/train/{code}" placeholder="http://127.0.0.1:8080/train/{code}">'
+  +'<label>车次列表</label><input id="rtCodes" placeholder="K1032,K378,G90（fetch 模式必填）">'
+  +'<label>JSON</label><textarea id="rtJson" rows="6" placeholder=\'[{"code":"K1032","stops":[{"st":"西安","dep":"18:42","km":0},{"st":"贵阳","arr":"17:07","km":1290}]}]\'></textarea>'
+  +'<div class="note">emu-log（Arnie97/emu-log）为在线 Go 服务、repo 无静态资料：本机 <code>go run .</code> 起服务后填 URL；或直接粘贴其响应/自建 JSON。映射器接受 stops/route/stations 阵列，栏位名 st/station/name、arr/arrive、dep/depart、km/distance 皆可。</div></div>'
+  +'<div class="btns" style="margin-top:10px;justify-content:flex-start"><button class="pri" id="rtGo">导入交路</button></div>';
+ sec.insertBefore(card,sec.querySelector('.card').nextSibling);
+ $('rtGo').onclick=runRouteImport;}());
+function mapRoute(j){
+ if(!j)return null;
+ let arr=null,code=null;
+ if(Array.isArray(j))arr=j;
+ else if(typeof j==='object'){
+  code=j.code||j.train||j.train_no||j.trainNo||j.no||null;
+  arr=j.stops||j.route||j.stations||j.timeline||(Array.isArray(j.data)?j.data:(j.data&&(j.data.stops||j.data.route)))||null;}
+ if(!arr||!arr.length)return null;
+ const stops=arr.map((s,i)=>{const o=(typeof s==='string')?{st:s}:s;
+  return{no:i+1,st:String(o.st||o.station||o.name||'').trim(),arr:String(o.arr||o.arrive||o.arrival||'--'),dep:String(o.dep||o.depart||o.departure||'--'),km:Number(o.km||o.distance||o.mile||i*150)};}).filter(s=>s.st);
+ if(stops.length<2)return null;
+ return{code:code,stops:stops};}
+function trainFromRoute(rt,existing){
+ const code=String(rt.code||'').trim().toUpperCase();if(!code)return null;
+ const type=(code.match(/^[A-Z]/)||['P'])[0];
+ const km=rt.stops[rt.stops.length-1].km||rt.stops.length*150;
+ const base=existing&&existing.seats&&existing.seats['硬座']?existing.seats['硬座'].price:r5(Math.max(2,km*0.06));
+ const cls=(type==='G'||type==='D'||type==='C')?['二等座','一等座','商务']:['硬座','软座','硬卧','软卧','无座'];
+ const seats={};cls.forEach(c=>seats[c]={price:r5(base*MULT[c]),left:hash(code+c)%180});
+ return{code:code,type:type,from:rt.stops[0].st,to:rt.stops[rt.stops.length-1].st,
+  dep:rt.stops[0].dep||'--',arr:rt.stops[rt.stops.length-1].arr||'--',delay:(existing&&existing.delay)||0,seats:seats,stops:rt.stops};}
+async function runRouteImport(){
+ const mode=$('rtMode').value;let items=[];
+ if(mode==='paste'){let j;try{j=JSON.parse($('rtJson').value||'null');}catch(e){beep('err');toast('JSON 解析失败：'+e.message);return;}
+  if(!j){beep('err');toast('请粘贴 JSON。');return;}
+  const list=Array.isArray(j)?j:[j];
+  list.forEach(x=>{const rt=mapRoute(x);if(rt)items.push(rt);});
+ }else{
+  const codes=($('rtCodes').value||'').split(/[,，\s]+/).map(x=>x.trim()).filter(Boolean);
+  if(!codes.length){beep('err');toast('fetch 模式请填写车次列表。');return;}
+  const tpl=$('rtUrl').value||'http://127.0.0.1:8080/train/{code}';
+  for(const c of codes){
+   try{const r=await fetch(tpl.replace('{code}',encodeURIComponent(c)),{cache:'no-store'});
+    if(!r.ok)throw new Error('HTTP '+r.status);
+    const j=await r.json();const rt=mapRoute(j);if(rt){rt.code=rt.code||c;items.push(rt);}else toast(c+'：响应无法映射，跳过');}
+   catch(e){toast(c+'：抓取失败 '+(e.message||e)+'（确认 emu-log 已本机启动且允许 CORS）');}}
+ }
+ if(!items.length){beep('err');toast('无有效交路数据。');return;}
+ let n=0;
+ for(const rt of items){const tr=trainFromRoute(rt,DB.trains[rt.code]);if(!tr)continue;
+  await R('trains/'+tr.code).transaction(c=>c||tr);n++;}
+ beep('ok');audit('导入交路',n+' 条');toast('已导入 '+n+' 条交路/车次（已存在者保留原资料）。');paintTrn();}
 function paintLog(){const q=($('logQ').value||'').toLowerCase();const b=$('logB');b.innerHTML='';
  logs.filter(a=>!q||(a.uidNo+a.act+a.detail+a.name).toLowerCase().includes(q)).slice(0,300).forEach(a=>{const d=new Date(a.ts||0);
   b.insertAdjacentHTML('beforeend','<tr><td>'+ymd(d)+' '+hm(d)+':'+pad(d.getSeconds(),2)+'</td><td>'+esc(a.uidNo)+'</td><td>'+esc(a.name)+'</td><td>'+esc(a.act)+'</td><td>'+esc(a.detail)+'</td></tr>');});}
@@ -107,7 +161,7 @@ $('stSeed').onclick=()=>msg('?','写入种子资料（车站/窗口/车次/票�
  for(const k in sd.trains)ps.push(R('trains/'+k).transaction(c=>c||sd.trains[k]));
  ps.push(R('design').transaction(c=>(c&&c.els&&c.els.length)?c:sd.design));
  Promise.all(ps).then(()=>{audit('初始化种子','');toast('种子资料已写入');});});
-/* ===== 本机站点绑定（注入系统设置页） ===== */
+/* 本机站点绑定 */
 (function injectDeviceCard(){const wrap=document.querySelector('#s-set .setwrap');if(!wrap||$('dvCard'))return;
  const fs=document.createElement('fieldset');fs.id='dvCard';
  fs.innerHTML='<legend>本机站点绑定</legend><div class="frm">'
@@ -130,7 +184,7 @@ function paintDevNow(){const now=$('dvNow');if(!now)return;now.textContent=devic
  const st=$('dvStation');if(!st)return;const d=getDevice();
  st.innerHTML='';arrOf(DB.stations).forEach(s=>st.insertAdjacentHTML('beforeend','<option value="'+s.id+'">'+esc(s.name)+'站</option>'));
  if(d&&d.stationId)st.value=d.stationId;fillDevWin();}
-/* 抽屉 */
+/* 抽屉（车站含全国车站挑选器） */
 const FORMS={
  stn:[['name','站名(不含站字)','text'],['code','电报码','text'],['pinyin','拼音码','text'],['office','售票处代码','text'],['on','启用','check']],
  win:[['stationId','车站','selectstn'],['no','窗口号','text'],['prefix','票卷前缀','text'],['cur','当前票号(数字)','number'],['rollStart','本班始票号(数字)','number'],['shift','班次','select:白班,夜班'],['dayEnd','白班结账时间','text'],['nightEnd','夜班结账时间','text'],['seat','默认席别','select:硬座,软座,硬卧,软卧,无座,二等座,一等座,商务'],['on','启用','check']],
@@ -138,6 +192,18 @@ const FORMS={
  trn:[['code','车次','text'],['type','类型','select:K,T,Z,G,D,C,P'],['from','发站','text'],['to','到站','text'],['dep','开点','text'],['arr','到点','text'],['base','硬座基价','number'],['delay','晚点(分)','number']]};
 function openDrawer(kind,obj){dwCtx={kind:kind,obj:obj,isNew:!obj};$('dwTitle').textContent=(obj?'编辑':'新增')+' · '+{stn:'车站',win:'窗口',usr:'用户',trn:'车次'}[kind];
  const f=$('dwForm');f.innerHTML='';
+ if(kind==='stn'){
+  const l0=document.createElement('label');l0.textContent='全国车站';f.appendChild(l0);
+  const box=document.createElement('div');box.className='cell';box.style.flexDirection='column';box.style.alignItems='stretch';box.style.gap='6px';
+  box.innerHTML='<input type="search" id="dwPickQ" placeholder="站名 / 拼音 / 电报码"><div class="listbox" id="dwPickList" style="height:130px"></div>';
+  f.appendChild(box);
+  setTimeout(()=>{const q=$('dwPickQ'),lb=$('dwPickList');
+   const paint=()=>{lb.innerHTML='';stationSearch(q.value,40).forEach(s=>{const d=document.createElement('div');
+    d.innerHTML='<span>'+esc(s.name)+'</span><span class="c2">'+esc(s.code)+' '+esc(s.py)+'</span>';
+    d.onclick=()=>{const set=(id,v)=>{const el=$(id);if(el)el.value=v;};
+     set('dw-name',s.name);set('dw-code',s.code||'');set('dw-pinyin',s.py||'');beep('key');};
+    lb.appendChild(d);});};
+   q.addEventListener('input',paint);paint();},0);}
  FORMS[kind].forEach(([k,label,type])=>{const l=document.createElement('label');l.textContent=label;f.appendChild(l);let inp;
   if(type.indexOf('select:')===0){inp=document.createElement('select');type.slice(7).split(',').forEach(o=>inp.insertAdjacentHTML('beforeend','<option value="'+o+'">'+(o==='clerk'?'售票员':o==='admin'?'管理员':o)+'</option>'));}
   else if(type==='selectstn'){inp=document.createElement('select');arrOf(DB.stations).forEach(s=>inp.insertAdjacentHTML('beforeend','<option value="'+s.id+'">'+esc(s.name)+'</option>'));}
@@ -157,10 +223,10 @@ $('dwSave').onclick=()=>{if(!dwCtx)return;const kind=dwCtx.kind,obj=dwCtx.obj,is
   let v=type==='check'?el.checked:(type==='number'?parseFloat(el.value)||0:el.value.trim());
   if(type!=='check'&&type!=='number'&&!v&&k!=='pw'){beep('err');toast(label+' 不能为空');return;}
   rec[k]=v;}
- if(kind==='stn'){if(isNew)rec.id='s'+Date.now();setNode('stations/'+rec.id,rec).then(()=>{closeDrawer();toast('已保存车站');audit('车站',rec.name);});return;}
+ if(kind==='stn'){if(isNew)rec.id='s'+Date.now();setNode('stations/'+rec.id,rec).then(()=>{closeDrawer();toast('已保存车站');audit('车站',rec.name);}).catch(e=>writeFail('车站写入',e));return;}
  if(kind==='win'){rec.no=String(rec.no).padStart(3,'0');const nid=rec.stationId+'-'+rec.no;rec.id=nid;
   if(isNew)rec.hb=0;
-  setNode('windows/'+nid,rec).then(()=>{closeDrawer();toast('已保存窗口');audit('窗口',nid);});return;}
+  setNode('windows/'+nid,rec).then(()=>{closeDrawer();toast('已保存窗口');audit('窗口',nid);}).catch(e=>writeFail('窗口写入',e));return;}
  if(kind==='usr'){
   if(isNew){createClerk(rec).then(()=>{closeDrawer();toast('已创建用户 '+rec.uidNo);audit('新增用户',rec.uidNo);})
    .catch(e=>{beep('err');toast('创建失败：'+(e.message||e.code||'未知'));});return;}
@@ -172,7 +238,7 @@ $('dwSave').onclick=()=>{if(!dwCtx)return;const kind=dwCtx.kind,obj=dwCtx.obj,is
   const cls=(rec.type==='G'||rec.type==='D')?['二等座','一等座','商务']:['硬座','软座','硬卧','软卧','无座'];
   const seats={};cls.forEach(c=>seats[c]={price:r5(base*MULT[c]),left:hash(rec.code+c)%180});rec.seats=seats;
   if(isNew&&!rec.stops)rec.stops=[{no:1,st:rec.from,arr:'--',dep:rec.dep,km:0},{no:2,st:rec.to,arr:rec.arr,dep:'--',km:600}];
-  setNode('trains/'+rec.code,rec).then(()=>{closeDrawer();toast('已保存车次');audit('车次',rec.code);});return;}};
+  setNode('trains/'+rec.code,rec).then(()=>{closeDrawer();toast('已保存车次');audit('车次',rec.code);}).catch(e=>writeFail('车次写入',e));return;}};
 /* 设计器 */
 const DZ={sel:null,zoom:1.4,sample:0,drag:null,grid:true};
 function dzSampleTicket(){const w=arrOf(DB.windows)[0]||{prefix:'A',cur:1,stationId:(arrOf(DB.stations)[0]||{}).id};
@@ -242,6 +308,6 @@ document.addEventListener('keydown',e=>{if(!$('msgbox').hidden){if(e.key==='Ente
  if(mbMode==='yn'&&e.key.toLowerCase()==='n')$('mbBtns').lastChild.click();if(mbMode==='ok'&&e.key==='Escape')$('mbX').click();}});
 setInterval(()=>{const d=new Date();$('clock').textContent=ymd(d)+' '+hm(d)+':'+pad(d.getSeconds(),2);if(cur==='ov')paintOv();},5000);
 $('adTitle').textContent=(DB.settings.systemName||'售票系统模拟')+' · 管理台';
-kbInit();initDesigner();paintDevNow();
+kbInit();initDesigner();paintDevNow();ensureStationData();
 section(location.hash==='#design'?'design':'ov');
 }
