@@ -1,4 +1,4 @@
-/* RTDB 镜像 + 写入助手 + 共享 UI（声音/toast/输入守卫/票面/本地打印/种子） */
+/* RTDB 镜像（容錯掛載）+ 写入助手 + 共享 UI + 權限診斷 */
 const MM=96/25.4;
 const $=id=>document.getElementById(id);
 const pad=(n,l=6)=>String(n).padStart(l,'0');
@@ -11,8 +11,12 @@ const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 const hash=s=>{let v=7;for(const c of String(s))v=(v*31+c.charCodeAt(0))>>>0;return v;};
 const MULT={硬座:1,软座:1.6,硬卧:1.8,软卧:2.6,无座:1,二等座:1,一等座:1.6,商务:3};
 const DB=window.DB={settings:{},stations:{},windows:{},trains:{},clerks:{},design:{w:80,h:55,els:[]},fonts:{},issued:{},voids:{},sets:{}};
+const DBERR=window.DBERR={};
 const R=p=>firebase.database().ref('trs/'+p);
 function secApp(name){try{return firebase.app(name);}catch(e){return firebase.initializeApp(window.FIREBASE_CONFIG,name);}}
+/* Functions 部署於 asia-east1：修正預設 region，避免 callable 一律 not-found */
+(function(){try{const orig=firebase.functions.bind(firebase);
+ firebase.functions=function(region){return orig(region||'asia-east1');};}catch(e){}})();
 function applyPath(p,v){
  if(p==='settings')DB.settings=v||{};
  else if(p==='stations')DB.stations=v||{};
@@ -30,19 +34,61 @@ function applyPath(p,v){
  else if(p.indexOf('sets/')===0){DB.sets[p.slice(5)]=v||{};}
  if(window.onMirror)try{window.onMirror();}catch(e){}
 }
+/* 每個節點獨立掛載：任一失敗不影響其他節點，也不會令全部監聽器缺席 */
 function startMirror(role,winId,uid,done){
  const paths=['settings','stations','windows','trains','design','fonts'];
  if(winId)paths.push('issued/'+winId,'voids/'+winId,'sets/'+winId);
  if(role==='admin')paths.push('clerks','issued','voids','sets');
  else if(uid)paths.push('clerks/'+uid);
- Promise.all(paths.map(p=>R(p).once('value'))).then(snaps=>{
-  snaps.forEach((s,i)=>applyPath(paths[i],s.val()));
-  paths.forEach(p=>R(p).on('value',s=>applyPath(p,s.val())));
-  done&&done(null);
- }).catch(e=>{done&&done(e);});
+ let pending=paths.length,finished=false;
+ const finish=()=>{if(finished)return;finished=true;paintDbErr();done&&done(Object.keys(DBERR).length?Object.assign({},DBERR):null);};
+ paths.forEach(p=>{
+  let first=true;
+  R(p).on('value',s=>{
+   delete DBERR[p];applyPath(p,s.val());
+   if(first){first=false;if(pending>0&&--pending===0)finish();}
+   paintDbErr();
+  },e=>{
+   DBERR[p]=(e&&e.code)||'PERMISSION_DENIED';
+   if(first){first=false;if(pending>0&&--pending===0)finish();}
+   paintDbErr();
+  });
+ });
+ setTimeout(finish,9000);
 }
+function paintDbErr(){
+ const keys=Object.keys(DBERR);let bar=$('dbErrBar');
+ if(!keys.length){if(bar)bar.remove();return;}
+ if(!bar){bar=document.createElement('div');bar.id='dbErrBar';
+  bar.style.cssText='position:fixed;left:0;right:0;top:0;z-index:998;background:#a03030;color:#fff;padding:6px 12px;font:13px Arial,"SimSun";display:flex;gap:10px;align-items:center;flex-wrap:wrap';
+  document.body.appendChild(bar);}
+ bar.innerHTML='';
+ const t=document.createElement('span');
+ t.textContent='資料節點讀取被拒：'+keys.join('、')+'（請重新發布 database.rules.json；父節點需要 .read）';
+ const b=document.createElement('button');b.textContent='重試';b.style.cssText='padding:1px 10px;font-size:12px';
+ b.onclick=()=>location.reload();
+ const c=document.createElement('button');c.textContent='診斷';c.style.cssText='padding:1px 10px;font-size:12px';
+ c.onclick=()=>trsDiag().then(r=>alert(r.map(x=>x.path+' → '+x.state).join('\n')));
+ bar.append(t,b,c);
+}
+/* 寫入權限自測：Console 執行 trsDiag() */
+async function trsDiag(){
+ const out=[];const uid=AU&&AU.user?AU.user.uid:null;
+ if(!uid)return[{path:'auth',state:'未登入'}];
+ const probe=async(path,val)=>{try{await R(path).set(val);await R(path).remove();out.push({path:'trs/'+path,state:'OK 可寫'});}
+  catch(e){out.push({path:'trs/'+path,state:(e&&e.code)||'DENIED'});}};
+ try{const s=await R('clerks/'+uid).once('value');const v=s.val()||{};
+  out.push({path:'profile',state:(v.role||'?')+' / '+(v.status||'?')+' / win='+(v.winId||'無')});}catch(e){out.push({path:'profile',state:'讀取失敗'});}
+ await probe('diag/'+uid+'/probe',{ts:Date.now()});
+ if(AU.role==='admin'){await probe('settings/__probe',{v:1});await probe('stations/__probe',{id:'__probe',name:'探測',on:true});}
+ const wid=(AU.profile&&AU.profile.winId)||'';
+ if(wid)await probe('windows/'+wid+'/__probe',1);
+ console.table(out);return out;
+}
+window.trsDiag=trsDiag;
 /* 写入 */
-const wSet=w=>{const c=Object.assign({},w);delete c.issued;delete c.voids;delete c.sets;return R('windows/'+w.id).set(c);};
+const wSet=w=>{const c=Object.assign({},w);delete c.issued;delete c.voids;delete c.sets;
+ Object.keys(c).forEach(k=>{if(c[k]===undefined)delete c[k];});return R('windows/'+w.id).set(c);};
 const pushIssued=(wid,t)=>R('issued/'+wid).push(t);
 const pushVoid=(wid,v)=>R('voids/'+wid).push(v);
 const pushSet=(wid,s)=>R('sets/'+wid).push(s);
@@ -54,7 +100,7 @@ function allocNumbers(wid,n){return new Promise((res,rej)=>{
   res(snap.val()-n);
  },false);});}
 function audit(act,detail){if(!AU.user)return;
- R('audit').push({ts:Date.now(),uid:AU.user.uid,uidNo:AU.uidNo||'',name:(AU.profile&&AU.profile.name)||'',act:act,detail:detail||''});}
+ R('audit').push({ts:Date.now(),uid:AU.user.uid,uidNo:AU.uidNo||'',name:(AU.profile&&AU.profile.name)||'',act:act,detail:detail||''}).catch(()=>{});}
 const arrOf=o=>Object.keys(o||{}).map(k=>Object.assign({id:k},o[k]));
 const issuedOf=wid=>arrOf(DB.issued[wid]).sort((a,b)=>(a.ts||0)-(b.ts||0));
 const voidsOf=wid=>arrOf(DB.voids[wid]).sort((a,b)=>(a.ts||0)-(b.ts||0));
@@ -153,7 +199,7 @@ function kbInit(){const bar=document.querySelector('.menubar');if(!bar||$('kbSta
  document.addEventListener('keyup',kbPaint);
  document.addEventListener('mouseup',()=>setTimeout(kbPaint,0));
  kbPaint();}
-/* 种子（管理端一键初始化） */
+/* 种子 */
 function seedData(){const T=(code,type,from,to,dep,arr,base,cls,stops,delay)=>{const seats={};cls.forEach(c=>seats[c]={price:r5(base*MULT[c]),left:hash(code+c)%180});
   return{code:code,type:type,from:from,to:to,dep:dep,arr:arr,delay:delay||0,seats:seats,stops:stops};};
  return{
