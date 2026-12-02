@@ -33,7 +33,7 @@
   <section id="s-design" hidden><div class="card"><h3>票面设计器 · 画布拖拽 · 字体上传 · 本地打印生效</h3>
    <div class="dz"><div class="dzstage" id="dzStage"><div id="dzPaper"></div></div>
     <div class="dzctl"><h4>纸张 / 视图</h4>
-     <div class="row"><label>纸张</label><select id="dzPaperSel"><option value="80x55">80×55mm</option><option value="80x80">80×80mm</option><option value="58x40">58×40mm</option></select></div>
+     <div class="row"><label>纸张</label><select id="dzPaperSel"><option value="80x55">80×55mm（热敏）</option><option value="80x80">80×80mm（热敏）</option><option value="58x40">58×40mm（热敏）</option><option value="85.6x53.98">85.6×53.98mm（蓝磁报销凭证）</option></select></div>
      <div class="row"><label>缩放</label><input type="range" id="dzZoom" min="0.6" max="3" step="0.2" value="1.4" style="flex:1"><span id="dzZoomV">1.4×</span></div>
      <div class="row"><label>网格</label><button class="tgl on" id="dzGrid">显示</button><label>示例</label><select id="dzSample"></select></div>
      <h4>元素（拖拽排序=叠放）</h4><ul id="dzList"></ul>
@@ -55,13 +55,36 @@
    <div class="toolbar"><input type="search" id="logQ" placeholder="搜索工号 / 操作 / 详情"></div>
    <div class="gridwrap" style="height:420px;margin:0"><table class="gt"><thead><tr><th>时间</th><th>工号</th><th>姓名</th><th>操作</th><th>详情</th></tr></thead><tbody id="logB"></tbody></table></div></div></section>
   <section id="s-set" hidden><div class="card"><h3>系统设置</h3>
-   <div class="frm" style="max-width:520px"><label>系统名称</label><input id="stName">
-    <label>制票故障率</label><input type="range" id="stFault" min="0" max="0.6" step="0.05"><span id="stFaultV" class="pill"></span>
-    <label>预售期(天)</label><input type="number" id="stPresale" min="1" max="30">
-    <label>临近发车(分)</label><input type="number" id="stWarn" min="5" max="120">
-    <label>响应下限ms</label><input type="number" id="stRmin" min="50" max="900"><label>响应上限ms</label><input type="number" id="stRmax" min="60" max="1200">
-    <label>登录公告</label><textarea id="stAnn" rows="3"></textarea></div>
-   <div class="btns" style="margin-top:12px;justify-content:flex-start"><button class="pri" id="stSave">保存设置</button><button id="stSeed">初始化种子资料</button></div></div></section>
+   <div class="setwrap">
+    <fieldset><legend>基本</legend>
+     <div class="frm">
+      <label for="stName">系统名称</label><input id="stName" type="text">
+      <label for="stAnn">登录公告</label><textarea id="stAnn" rows="4"></textarea>
+      <div class="note">公告显示于登录页；系统名称显示于标题列与各终端。</div>
+     </div>
+    </fieldset>
+    <fieldset><legend>售票参数</legend>
+     <div class="frm">
+      <label for="stFault">制票故障率</label>
+      <div class="cell"><input type="range" id="stFault" min="0" max="0.6" step="0.05"><span id="stFaultV" class="pill">0%</span></div>
+      <label for="stPresale">预售期(天)</label><input type="number" id="stPresale" min="1" max="30">
+      <label for="stWarn">临近发车(分)</label><input type="number" id="stWarn" min="5" max="120">
+      <div class="note">故障率 0% 可关闭随机制票故障；临近发车分钟内售票会弹出确认。</div>
+     </div>
+    </fieldset>
+    <fieldset><legend>响应模拟</legend>
+     <div class="frm">
+      <label for="stRmin">响应下限ms</label><input type="number" id="stRmin" min="50" max="900">
+      <label for="stRmax">响应上限ms</label><input type="number" id="stRmax" min="60" max="1200">
+      <div class="note">终端右下「响应时间」于此区间随机取值；上下限会自动排序。</div>
+     </div>
+    </fieldset>
+   </div>
+   <div class="btns" style="margin-top:12px;justify-content:flex-start">
+    <button class="pri" id="stSave">保存设置</button>
+    <button id="stSeed">初始化种子资料</button>
+    <button id="stDiag" onclick="trsDiag().then(function(r){alert(r.map(function(x){return x.path+' → '+x.state;}).join('\n'));})">权限诊断</button>
+   </div></div></section>
  </main></div></div>
 <div class="drawer" id="drawer"><div class="dtitle"><span id="dwTitle">编辑</span><button class="dx" id="dwX">✕</button></div>
  <div class="dbody"><div class="frm" id="dwForm"></div><div class="btns" style="margin-top:14px"><button class="pri" id="dwSave">保存</button><button id="dwCancel">取消</button></div></div></div>
