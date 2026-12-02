@@ -85,4 +85,80 @@
     <span>代付款</span><input class="win2" id="sePay" value="0.00"><span>待收款</span><input class="win2" id="seWait" value="0.00"><span>其 他</span><input class="win2" id="seOther" value="0.00">
     <span>窗口借款</span><input class="win2" value="0.00" disabled><span>结余款</span><input class="win2" value="0.00" disabled><span>非现金</span><input class="win2" id="seNon" readonly>
     <span>现 金</span><b class="teal big" id="seCash">0.00</b><span>实收款总计</span><b class="teal big" id="seTotal">0.00</b></div></fieldset></div>
-  <div class="btns"><button id="seSum">汇总[H]</button><button id="seHand">交班[J]</button><button id="seBack" data-close="dlgSettle">返回[F]</button></div></div></div
+  <div class="btns"><button id="seSum">汇总[H]</button><button id="seHand">交班[J]</button><button id="seBack" data-close="dlgSettle">返回[F]</button></div></div></div>
+<div class="dlg" id="qryI" hidden><div class="dtitle">始发票查询窗口 <button class="dx" data-close="qryI">✕</button></div>
+ <div class="dbody"><table class="qtab"><thead><tr><th>序号</th><th>票号</th><th>车次</th><th>票种</th><th>状态</th><th>票价(元)</th></tr></thead><tbody id="qiBody"></tbody></table>
+  <div class="qsum">共 <b class="red" id="qiN">0</b> 张 &nbsp; 票款合计 <b class="red" id="qiA">0.00</b> 元</div>
+  <div class="btns"><button data-close="qryI">返回[F]</button></div></div></div>
+<div class="dlg" id="qryV" hidden><div class="dtitle">废票查询窗口 <button class="dx" data-close="qryV">✕</button></div>
+ <div class="dbody"><table class="qtab"><thead><tr><th>序号</th><th>记账号(下票号)</th><th>印刷号(上票号)</th><th>废票原因</th></tr></thead><tbody id="qvBody"></tbody></table>
+  <div class="qsum">共 <b class="blue" id="qvN">0</b> 张</div><div class="btns"><button data-close="qryV">返回[F]</button></div></div></div>
+<div class="dlg" id="qryS" hidden><div class="dtitle">本班结账记录 <button class="dx" data-close="qryS">✕</button></div>
+ <div class="dbody"><table class="qtab"><thead><tr><th>统计日</th><th>始票号</th><th>止票号</th><th>现金</th><th>非现金</th><th>总计</th></tr></thead><tbody id="qsBody"></tbody></table>
+  <div class="btns"><button data-close="qryS">返回[F]</button></div></div></div>
+<div class="dlg wide" id="qryO" hidden><div class="dtitle">订单查询（证件检索） <button class="dx" data-close="qryO">✕</button></div>
+ <div class="dbody"><div class="line"><span class="bl">证件号</span><input id="qoId" style="width:240px"><button id="qoDo">检索[H]</button></div>
+  <table class="qtab"><thead><tr><th>序号</th><th>票号</th><th>日期</th><th>车次</th><th>发→到</th><th>席别</th><th>票价</th><th>状态</th><th>窗口</th></tr></thead><tbody id="qoB"></tbody></table>
+  <div class="btns"><button data-close="qryO">返回[F]</button></div></div></div>
+<div class="dlg" id="dlgId" hidden><div class="dtitle">旅客信息核验 <button class="dx" data-close="dlgId">✕</button></div>
+ <div class="dbody"><div class="frm2">
+  <label>证件类型</label><select id="idType"></select><label>证件号</label><input id="idNo">
+  <label>姓名</label><input id="idName"><label>国籍</label><input id="idNation" value="中国">
+  <label>核验状态</label><b class="blue full" id="idStat">未核验</b></div>
+  <div class="warnY" id="idLock" hidden>预采集后姓名不可更改</div>
+  <div class="btns" style="margin-top:10px"><button id="idVerify">核验[H]</button><button class="pri" id="idOk">确定[Q]</button><button data-close="dlgId">返回[F]</button></div></div></div>
+<div class="dlg" id="dlgGroup" hidden><div class="dtitle">团体票 <button class="dx" data-close="dlgGroup">✕</button></div>
+ <div class="dbody"><div class="line"><span class="bl">张数</span><input id="grN" type="number" min="1" max="200" value="20" style="width:90px">
+  <label style="margin-left:14px"><input type="checkbox" id="grStand"> 含无座席位出票</label></div>
+  <div class="listbox" id="grB" style="height:170px"></div>
+  <div class="qsum">合计 <b class="red" id="grSum">0.00</b> 元</div>
+  <div class="btns"><button class="pri" id="grOk">确定[Q]</button><button data-close="dlgGroup">返回[F]</button></div></div></div>
+<div class="dlg narrow" id="dlgFree" hidden><div class="dtitle">免票 <button class="dx" data-close="dlgFree">✕</button></div>
+ <div class="dbody"><div class="frm2"><label>免票类型</label><select id="frType"><option>员工免票</option><option>军残免票</option><option>儿童免票</option></select>
+  <label>证件类型</label><select id="frIdType"></select><label>证件号</label><input id="frIdNo"><label>事由</label><input id="frWhy" value="员工通勤"></div>
+  <div class="btns" style="margin-top:10px"><button class="pri" id="frOk">确定[Q]</button><button data-close="dlgFree">返回[F]</button></div></div></div>
+<div class="dlg narrow" id="dlgStudent" hidden><div class="dtitle">学生票 <button class="dx" data-close="dlgStudent">✕</button></div>
+ <div class="dbody"><div class="frm2"><label>学生证号</label><input id="stuNo"><label>优惠区间</label><input id="stuRange">
+  <label>核验</label><b class="blue" id="stuStat">未核验</b></div>
+  <div class="btns" style="margin-top:10px"><button id="stuVerify">核验[H]</button><button class="pri" id="stuOk">确定[Q]</button><button data-close="dlgStudent">返回[F]</button></div></div></div>
+<div class="dlg narrow" id="dlgChild" hidden><div class="dtitle">孩票 <button class="dx" data-close="dlgChild">✕</button></div>
+ <div class="dbody"><div class="frm2"><label>随同成人证件</label><input id="chAdult"><label>身高cm</label><input id="chHeight" type="number" value="130"></div>
+  <div class="btns" style="margin-top:10px"><button class="pri" id="chOk">确定[Q]</button><button data-close="dlgChild">返回[F]</button></div></div></div>
+<div class="dlg narrow" id="dlgDisc" hidden><div class="dtitle">折扣方式 <button class="dx" data-close="dlgDisc">✕</button></div>
+ <div class="dbody"><div class="line"><span class="bl">折扣率</span><select id="dcRate"><option value="1">无折扣</option><option value="0.95">95折</option><option value="0.9">9折</option><option value="0.8">8折</option><option value="0.5">5折</option></select></div>
+  <div class="btns"><button class="pri" id="dcOk">应用到选中行[Q]</button><button data-close="dlgDisc">返回[F]</button></div></div></div>
+<div class="dlg narrow" id="dlgPay" hidden><div class="dtitle">收款 <button class="dx" data-close="dlgPay">✕</button></div>
+ <div class="dbody"><div class="frm2"><label>应收</label><b class="teal" id="pyDue">0.00</b><label>实收</label><input id="pyGot" class="win2">
+  <label>找零</label><b class="teal" id="pyChg">0.00</b><label>积分</label><b class="teal" id="pyPts">0</b></div>
+  <div class="line center" style="margin:10px 0"><label><input type="radio" name="pyM" value="现金" checked>现金[1]</label>
+   <label style="margin-left:16px"><input type="radio" name="pyM" value="刷卡">刷卡[2]</label>
+   <label style="margin-left:16px"><input type="radio" name="pyM" value="积分">积分[3]</label></div>
+  <div class="btns"><button class="pri" id="pyOk">确定[Q]</button><button data-close="dlgPay">返回[F]</button></div></div></div>
+<div class="dlg wide" id="dlgVisa" hidden><div class="dtitle">签证 / 改签 <button class="dx" data-close="dlgVisa">✕</button></div>
+ <div class="dbody"><div class="line"><span class="bl">证件号</span><input id="vsId" style="width:240px"><button id="vsSearch">检索[H]</button>
+  <span class="bl" style="margin-left:14px">改签至车次</span><b class="blue" id="vsTarget">—</b></div>
+  <table class="qtab"><thead><tr><th>序号</th><th>票号</th><th>日期</th><th>车次</th><th>发→到</th><th>席别</th><th>票价</th><th>状态</th></tr></thead><tbody id="vsB"></tbody></table>
+  <div class="warnY" id="vsNote"></div>
+  <div class="btns"><button class="pri" id="vsDo">改签[J]</button><button data-close="dlgVisa">返回[F]</button></div></div></div>
+<div class="dlg narrow" id="dlgThrough" hidden><div class="dtitle">通票 / 经由 <button class="dx" data-close="dlgThrough">✕</button></div>
+ <div class="dbody"><div class="frm2"><label>终到站</label><input id="thTo"><label>经由(逗号)</label><input id="thVia" placeholder="宝鸡,广元"></div>
+  <div class="qsum" id="thSum">—</div>
+  <div class="btns"><button id="thCalc">计算[H]</button><button class="pri" id="thOk">确定[Q]</button><button data-close="dlgThrough">返回[F]</button></div></div></div>
+<div class="dlg small" id="dlgAuth" hidden><div class="dtitle">特殊功能授权 <button class="dx" data-close="dlgAuth">✕</button></div>
+ <div class="dbody"><div class="warnP" id="auWhy">需主管授权</div>
+  <div class="frm"><label>主管工号</label><input id="auUid"><label>密码</label><input id="auPw" type="password"></div>
+  <div class="btns" style="margin-top:12px"><button class="pri" id="auOk">授权[Q]</button><button data-close="dlgAuth">取消[F]</button></div></div></div>
+<div class="dlg wide" id="dlgPrint" hidden><div class="dtitle">票面预览 · 本地打印 <button class="dx" data-close="dlgPrint">✕</button></div>
+ <div class="dbody"><div id="pvBox" style="max-height:52vh;overflow:auto;background:#9a9a9a;padding:14px;display:flex;flex-wrap:wrap;gap:12px;justify-content:center"></div>
+  <div class="btns" style="margin-top:10px"><button class="pri" id="pvDo">打印[P]</button><button data-close="dlgPrint">返回[F]</button></div></div></div>
+<div class="dlg narrow" id="dlgPw" hidden><div class="dtitle">密码变更 <button class="dx" data-close="dlgPw">✕</button></div>
+ <div class="dbody"><div class="frm" style="max-width:340px;margin:0 auto"><label>原密码</label><input type="password" id="pwOld">
+  <label>新密码</label><input type="password" id="pwNew"><label>确认</label><input type="password" id="pwNew2"></div>
+  <div class="btns" style="margin-top:12px"><button class="pri" id="pwDo">确定[Q]</button><button data-close="dlgPw">返回[F]</button></div></div></div>
+<div class="dlg small" id="msgbox" hidden><div class="dtitle">提示 <button class="dx" id="mbX">✕</button></div>
+ <div class="dbody mbox"><span class="micon" id="mbIcon">ⓘ</span><span class="mtext" id="mbText"></span><div class="btns" id="mbBtns"></div></div></div>
+<div id="printArea"></div>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script src="js/config.js"></script><script src="js/auth.js"></script><script src="js/db.js"></script><script src="js/counter.js"></script></body></html>
