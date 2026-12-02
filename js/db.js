@@ -1,4 +1,4 @@
-/* RTDB 镜像（容錯掛載）+ 写入助手 + 共享 UI + 權限診斷 */
+/* RTDB 镜像（容错挂载）+ 写入助手 + 本机站点绑定 + 共享 UI */
 const MM=96/25.4;
 const $=id=>document.getElementById(id);
 const pad=(n,l=6)=>String(n).padStart(l,'0');
@@ -14,9 +14,22 @@ const DB=window.DB={settings:{},stations:{},windows:{},trains:{},clerks:{},desig
 const DBERR=window.DBERR={};
 const R=p=>firebase.database().ref('trs/'+p);
 function secApp(name){try{return firebase.app(name);}catch(e){return firebase.initializeApp(window.FIREBASE_CONFIG,name);}}
-/* Functions 部署於 asia-east1：修正預設 region，避免 callable 一律 not-found */
-(function(){try{const orig=firebase.functions.bind(firebase);
- firebase.functions=function(region){return orig(region||'asia-east1');};}catch(e){}})();
+(function(){try{const orig=firebase.functions.bind(firebase);firebase.functions=function(region){return orig(region||'asia-east1');};}catch(e){}})();
+/* ===== 本机站点绑定：窗口/车站由「这台电脑」决定，不随工号 ===== */
+const DEVKEY='trs.device';
+function getDevice(){try{return JSON.parse(localStorage.getItem(DEVKEY))||null;}catch(e){return null;}}
+function setDevice(d){try{localStorage.setItem(DEVKEY,JSON.stringify(d));}catch(e){}}
+function clearDevice(){try{localStorage.removeItem(DEVKEY);}catch(e){}}
+function syncDeviceProfile(){const d=getDevice();if(!d||!AU||!AU.user)return Promise.resolve();
+ const p={};const cur=AU.profile||{};
+ if(cur.winId!==d.winId)p.winId=d.winId;
+ if(cur.stationId!==d.stationId)p.stationId=d.stationId;
+ if(!Object.keys(p).length)return Promise.resolve();
+ return R('clerks/'+AU.user.uid).update(p).catch(()=>{});}
+function deviceLabel(){const d=getDevice();if(!d)return '未绑定';
+ const w=DB.windows[d.winId],s=DB.stations[d.stationId];
+ return (s?s.name:'?')+'站 '+(w?w.no:'?')+'号窗口';}
+/* ===== 镜像 ===== */
 function applyPath(p,v){
  if(p==='settings')DB.settings=v||{};
  else if(p==='stations')DB.stations=v||{};
@@ -34,7 +47,6 @@ function applyPath(p,v){
  else if(p.indexOf('sets/')===0){DB.sets[p.slice(5)]=v||{};}
  if(window.onMirror)try{window.onMirror();}catch(e){}
 }
-/* 每個節點獨立掛載：任一失敗不影響其他節點，也不會令全部監聽器缺席 */
 function startMirror(role,winId,uid,done){
  const paths=['settings','stations','windows','trains','design','fonts'];
  if(winId)paths.push('issued/'+winId,'voids/'+winId,'sets/'+winId);
@@ -42,18 +54,9 @@ function startMirror(role,winId,uid,done){
  else if(uid)paths.push('clerks/'+uid);
  let pending=paths.length,finished=false;
  const finish=()=>{if(finished)return;finished=true;paintDbErr();done&&done(Object.keys(DBERR).length?Object.assign({},DBERR):null);};
- paths.forEach(p=>{
-  let first=true;
-  R(p).on('value',s=>{
-   delete DBERR[p];applyPath(p,s.val());
-   if(first){first=false;if(pending>0&&--pending===0)finish();}
-   paintDbErr();
-  },e=>{
-   DBERR[p]=(e&&e.code)||'PERMISSION_DENIED';
-   if(first){first=false;if(pending>0&&--pending===0)finish();}
-   paintDbErr();
-  });
- });
+ paths.forEach(p=>{let first=true;
+  R(p).on('value',s=>{delete DBERR[p];applyPath(p,s.val());if(first){first=false;if(pending>0&&--pending===0)finish();}paintDbErr();},
+   e=>{DBERR[p]=(e&&e.code)||'PERMISSION_DENIED';if(first){first=false;if(pending>0&&--pending===0)finish();}paintDbErr();});});
  setTimeout(finish,9000);
 }
 function paintDbErr(){
@@ -64,25 +67,23 @@ function paintDbErr(){
   document.body.appendChild(bar);}
  bar.innerHTML='';
  const t=document.createElement('span');
- t.textContent='資料節點讀取被拒：'+keys.join('、')+'（請重新發布 database.rules.json；父節點需要 .read）';
- const b=document.createElement('button');b.textContent='重試';b.style.cssText='padding:1px 10px;font-size:12px';
- b.onclick=()=>location.reload();
- const c=document.createElement('button');c.textContent='診斷';c.style.cssText='padding:1px 10px;font-size:12px';
+ t.textContent='资料节点读取被拒：'+keys.join('、')+'（请重新发布 database.rules.json）';
+ const b=document.createElement('button');b.textContent='重试';b.style.cssText='padding:1px 10px;font-size:12px';b.onclick=()=>location.reload();
+ const c=document.createElement('button');c.textContent='诊断';c.style.cssText='padding:1px 10px;font-size:12px';
  c.onclick=()=>trsDiag().then(r=>alert(r.map(x=>x.path+' → '+x.state).join('\n')));
  bar.append(t,b,c);
 }
-/* 寫入權限自測：Console 執行 trsDiag() */
 async function trsDiag(){
  const out=[];const uid=AU&&AU.user?AU.user.uid:null;
  if(!uid)return[{path:'auth',state:'未登入'}];
- const probe=async(path,val)=>{try{await R(path).set(val);await R(path).remove();out.push({path:'trs/'+path,state:'OK 可寫'});}
+ const probe=async(path,val)=>{try{await R(path).set(val);await R(path).remove();out.push({path:'trs/'+path,state:'OK 可写'});}
   catch(e){out.push({path:'trs/'+path,state:(e&&e.code)||'DENIED'});}};
  try{const s=await R('clerks/'+uid).once('value');const v=s.val()||{};
-  out.push({path:'profile',state:(v.role||'?')+' / '+(v.status||'?')+' / win='+(v.winId||'無')});}catch(e){out.push({path:'profile',state:'讀取失敗'});}
+  out.push({path:'profile',state:(v.role||'?')+' / '+(v.status||'?')+' / win='+(v.winId||'无')});}catch(e){out.push({path:'profile',state:'读取失败'});}
+ out.push({path:'device',state:deviceLabel()});
  await probe('diag/'+uid+'/probe',{ts:Date.now()});
- if(AU.role==='admin'){await probe('settings/__probe',{v:1});await probe('stations/__probe',{id:'__probe',name:'探測',on:true});}
- const wid=(AU.profile&&AU.profile.winId)||'';
- if(wid)await probe('windows/'+wid+'/__probe',1);
+ if(AU.role==='admin'){await probe('settings/__probe',{v:1});await probe('stations/__probe',{id:'__probe',name:'探测',on:true});}
+ const d=getDevice();if(d&&d.winId)await probe('windows/'+d.winId+'/__probe',1);
  console.table(out);return out;
 }
 window.trsDiag=trsDiag;
@@ -165,7 +166,7 @@ function ticketNode(w,t,editableTicket){const d=DB.design,n=document.createEleme
  return n;}
 function localPrint(w,tickets){const pa=$('printArea');if(!pa)return;pa.innerHTML='';tickets.forEach(t=>pa.appendChild(ticketNode(w,t,false)));
  beep('print');setTimeout(()=>window.print(),60);}
-/* 输入守卫：打字时关闭快捷键 */
+/* 输入守卫 */
 const KB_TEXT=new Set(['text','password','number','search','tel','email','url','date','datetime-local','month','week','time','']);
 let kbComposing=false;
 function kbEditable(el){if(!el||el===document.body||el===document.documentElement)return false;
