@@ -19,8 +19,7 @@
     firebase.auth().onAuthStateChanged(function(u){
       AU.user=u;
       if(!u){AU.profile=null;AU.role='';AU.approved=false;AU.loaded=true;cb(null);return;}
-      var r=firebase.database().ref('trs/clerks/'+u.uid);
-      r.on('value',function(s){
+      firebase.database().ref('trs/clerks/'+u.uid).on('value',function(s){
         AU.profile=s.val()||null;
         AU.role=AU.profile?AU.profile.role:'';
         AU.approved=!!(AU.profile&&AU.profile.status==='approved');
@@ -29,12 +28,16 @@
       },function(){AU.loaded=true;cb('denied-read');});
     });
   };
+  /* require 只触发一次 boot，避免重复注册监听/interval */
   AU.require=function(role,cb){
+    var fired=false;
     AU.start(function(st){
-      if(st==='config')return cb('config');
-      if(st==='denied-read')return cb('denied');
-      if(!st||!st.user)return cb('anon');
-      if(!st.profile)return cb('noprofile');
+      if(fired)return;
+      if(st==='config'){fired=true;return cb('config');}
+      if(st==='denied-read'){fired=true;return cb('denied');}
+      if(!st||!st.user)return;           /* 等待登入态 */
+      if(!st.profile)return;           /* 等待 profile */
+      fired=true;
       if(!st.approved)return cb('pending');
       if(role==='admin'&&st.role!=='admin')return cb('denied');
       cb(null,st);
