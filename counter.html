@@ -1,0 +1,117 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>售票系统模拟 · 终端</title><link rel="stylesheet" href="css/retro.css"></head>
+<body><div class="win" id="app" style="width:1010px;max-width:98vw">
+ <div class="titlebar"><span class="ticon">▣</span><span class="tt" id="tbText"></span>
+  <span class="wbtns"><b>—</b><b>□</b><b class="x" id="tbExit">✕</b></span></div>
+ <div class="menubar">
+  <span class="mi" data-m="sale">售票[ G ]</span><span class="mi" data-m="aux">辅助[ A ]</span>
+  <span class="mi" data-m="make">制票[ V ]</span><span class="mi" data-m="proc">处理[ L ]</span>
+  <span class="mi" data-m="query">查询[ U ]</span><span class="mi" data-m="shift">交班[ X ]</span>
+  <span class="mi" data-m="help">帮助[ B ]</span>
+  <button class="sndBtn" id="snd">🔊 声音</button><span id="clock"></span></div>
+ <div class="fbar">
+  <div class="fgrp"><label>F1.日 期</label><input id="f1" maxlength="8"></div>
+  <div class="fgrp"><label>F2.车 次</label><input id="f2"></div>
+  <div class="fgrp"><label>F3.发 站</label><input id="f3"></div>
+  <div class="fgrp"><label>F4.到 站</label><input id="f4"></div>
+  <div class="fgrp"><label>F5.票种票额</label><input id="f5" value="1"></div></div>
+ <div class="gridwrap"><table class="gt" id="grid">
+  <thead><tr><th>序号</th><th>批号</th><th>日期</th><th>车次</th><th>发 站</th><th>到 站</th><th>开点</th><th>席别</th><th>铺</th><th>单价</th><th>张数</th><th>小计</th><th>票种</th><th>事由</th><th>状态</th></tr></thead>
+  <tbody id="gtbody"></tbody></table></div>
+ <div class="footer">
+  <div class="sums">已制 <b id="sPrN">0</b> 张 票价 <b id="sPrA">0.00</b> 元 &nbsp;&nbsp; 共 <b id="sToN">0</b> 张 票价 <b id="sToA">0.00</b> 元</div>
+  <div class="frow"><button id="btnSeat">硬座[R]</button><button id="btnPrint">印票[N]</button><button id="btnCancel">取消[E]</button>
+   <span class="lbl">其它</span><input class="fin" id="inOther"><span class="due" id="dueWrap">应收: <span id="sDue"></span></span></div>
+  <div class="frow"><button id="btnCard">刷卡[Ctrl+4]</button><span class="lbl blue">下一张票号</span>
+   <span class="nextno" id="sNext"></span><span class="lbl">收款</span><input class="fin" id="inPay"><span class="red" id="sChange" style="font-weight:700"></span></div>
+  <div class="resp">响应时间: <span id="sResp"></span></div></div>
+</div>
+<div id="menuPop" class="menupop" hidden></div>
+
+<div class="dlg narrow" id="dlgShift" hidden><div class="dtitle">班次选定</div>
+ <div class="dbody center">
+  <fieldset style="text-align:left;width:80%;margin:0 auto 10px"><legend>班次</legend>
+   <label style="display:block;margin:6px 0"><input type="radio" name="sh" value="夜班">夜班[2]</label>
+   <label style="display:block;margin:6px 0"><input type="radio" name="sh" value="白班" checked>白班[3]</label></fieldset>
+  <div class="line"><span class="bl">记账日期</span><b class="blue" id="shAcc"></b></div>
+  <div class="line"><span class="bl">上班日期</span><b class="blue" id="shWork"></b></div>
+  <div class="line"><span class="bl">当前时间</span><b class="blue" id="shNow"></b></div>
+  <div class="btns" style="margin-top:10px"><button class="pri" id="shOk">确定[Q]</button></div></div></div>
+
+<div class="dlg" id="dlgFault" hidden><div class="dtitle">制票故障处理 <button class="dx" data-close="dlgFault">✕</button></div>
+ <div class="dbody"><fieldset><legend>状态信息</legend>
+  <div class="line"><span class="bl">故障票号:</span><b class="blue" id="fqNo"></b> <span class="bl">发站:</span><b class="blue" id="fqFrom"></b> <span class="bl">到站:</span><b class="blue" id="fqTo"></b></div>
+  <div class="line"><span class="bl">当前状态:</span><span class="blue">存根未记 &nbsp; 票是否制出? 未知 &nbsp; 未作故障处理</span></div>
+  <div class="warnY">制票出错处理，敬请慢速操作，仔细核对票号</div></fieldset>
+  <div class="cols"><fieldset><legend>故障情况选择</legend>
+   <label><input type="radio" name="fk" value="printed" checked>票已制出[H]</label>
+   <label><input type="radio" name="fk" value="not">票未制出[Z]</label>
+   <label><input type="radio" name="fk" value="blank">拖出了若干张空白票[K]</label></fieldset>
+   <fieldset><legend>票面情况</legend>
+   <label><input type="radio" name="fm" value="ok" checked>票面完好[1]</label>
+   <label><input type="radio" name="fm" value="blur">票面不清[2]</label>
+   <label><input type="radio" name="fm" value="cut">切纸错误[3]</label>
+   <label><input type="radio" name="fm" value="white">印出白版[4]</label></fieldset>
+   <div class="btns col"><button id="fqDo">处理[J]</button><button data-close="dlgFault">返回[F]</button><button id="fqHelp">帮助[B]</button></div></div></div></div>
+
+<div class="dlg narrow" id="dlgRoll" hidden><div class="dtitle"><span id="rlTitle"></span> <button class="dx" data-close="dlgRoll">✕</button></div>
+ <div class="dbody center"><div class="promptB">请输入序列号，输入后请按换卷按钮!</div>
+  <fieldset class="rollbox"><div class="line"><span class="bl">新卷序列号[S]</span><input class="tin" id="rlSerial"></div>
+   <div class="line"><span class="bl">启用日期</span><input class="tin ro" id="rlDate" readonly></div>
+   <div class="line"><span class="bl">售票员号</span><input class="tin ro" id="rlClerk" readonly></div></fieldset>
+  <div class="btns"><button id="rlDo">换卷[H]</button><button data-close="dlgRoll">返回[F]</button></div></div></div>
+
+<div class="dlg wide" id="dlgSettle" hidden><div class="dtitle">本班窗口结束 <button class="dx" data-close="dlgSettle">✕</button></div>
+ <div class="dbody"><div class="setcols">
+  <fieldset class="denbox"><legend>面额 数量(张)[Z]</legend>
+   <div class="den"><span>100元</span><input id="d100" value="0"></div><div class="den"><span>50元</span><input id="d50" value="0"></div>
+   <div class="den"><span>20元</span><input id="d20" value="0"></div><hr>
+   <div class="den"><span>10元</span><input id="d10" value="0"></div><div class="den"><span>5元</span><input id="d5" value="0"></div>
+   <div class="den"><span>1元</span><input id="d1" value="0"></div><hr>
+   <div class="den"><span>5角</span><input id="d05" value="0"></div><div class="den"><span>1角</span><input id="d01" value="0"></div></fieldset>
+  <fieldset class="paybox"><div class="warnP">请正确交班 否则下一班人员无法开班</div>
+   <div class="sgrid">
+    <span>统计日</span><b class="teal" id="seDate"></b><span>售票处</span><b class="teal" id="seOffice"></b><span>窗口号</span><b class="teal" id="seWin"></b>
+    <span>操作员</span><b class="teal" id="seOp"></b><span>始票号</span><b class="teal" id="seStart"></b><span>止票号</span><b class="teal" id="seEnd"></b>
+    <span>支 票</span><input class="win2" id="seCheck" value="0.00"><span>结算单</span><input class="win2" id="seBill" value="0.00"><span>借出款</span><input class="win2" value="0.00" disabled>
+    <span>代付款</span><input class="win2" id="sePay" value="0.00"><span>待收款</span><input class="win2" id="seWait" value="0.00"><span>其 他</span><input class="win2" id="seOther" value="0.00">
+    <span>窗口借款</span><input class="win2" value="0.00" disabled><span>结余款</span><input class="win2" value="0.00" disabled><span>非现金</span><input class="win2" id="seNon" readonly>
+    <span>现 金</span><b class="teal big" id="seCash">0.00</b><span>实收款总计</span><b class="teal big" id="seTotal">0.00</b></div></fieldset></div>
+  <div class="btns"><button id="seSum">汇总[H]</button><button id="seHand">交班[J]</button><button id="seBack" data-close="dlgSettle">返回[F]</button></div></div></div>
+
+<div class="dlg" id="qryI" hidden><div class="dtitle">始发票查询窗口 <button class="dx" data-close="qryI">✕</button></div>
+ <div class="dbody"><table class="qtab"><thead><tr><th>序号</th><th>票号</th><th>状态</th><th>票价(元)</th></tr></thead><tbody id="qiBody"></tbody></table>
+  <div class="qsum">共 <b class="red" id="qiN">0</b> 张 &nbsp; 票款合计 <b class="red" id="qiA">0.00</b> 元</div>
+  <div class="btns"><button data-close="qryI">返回[F]</button></div></div></div>
+
+<div class="dlg" id="qryV" hidden><div class="dtitle">废票查询窗口 <button class="dx" data-close="qryV">✕</button></div>
+ <div class="dbody"><table class="qtab"><thead><tr><th>序号</th><th>记账号(下票号)</th><th>印刷号(上票号)</th><th>废票原因</th></tr></thead><tbody id="qvBody"></tbody></table>
+  <div class="qsum">共 <b class="blue" id="qvN">0</b> 张</div><div class="btns"><button data-close="qryV">返回[F]</button></div></div></div>
+
+<div class="dlg" id="qryS" hidden><div class="dtitle">本班结账记录 <button class="dx" data-close="qryS">✕</button></div>
+ <div class="dbody"><table class="qtab"><thead><tr><th>统计日</th><th>始票号</th><th>止票号</th><th>现金</th><th>非现金</th><th>总计</th></tr></thead><tbody id="qsBody"></tbody></table>
+  <div class="btns"><button data-close="qryS">返回[F]</button></div></div></div>
+
+<div class="dlg wide" id="qryA" hidden><div class="dtitle">到站余票查询 <button class="dx" data-close="qryA">✕</button></div>
+ <div class="dbody"><table class="qtab"><thead><tr><th>序号</th><th>车次</th><th>发站</th><th>到站</th><th>开点</th><th>席别</th><th>余票</th><th>始/过</th></tr></thead><tbody id="qaBody"></tbody></table>
+  <div class="qsum">选中行回车可带入 F2/F3/F4</div><div class="btns"><button data-close="qryA">返回[F]</button></div></div></div>
+
+<div class="dlg narrow" id="dlgNo" hidden><div class="dtitle">查看制票机票号 <button class="dx" data-close="dlgNo">✕</button></div>
+ <div class="dbody center"><div class="line">当前制票机票号为:</div><span class="bignum" id="noVal"></span>
+  <div class="btns" style="margin-top:12px"><button data-close="dlgNo">返回[F]</button></div></div></div>
+
+<div class="dlg narrow" id="dlgPw" hidden><div class="dtitle">密码变更 <button class="dx" data-close="dlgPw">✕</button></div>
+ <div class="dbody"><div class="frm" style="max-width:340px;margin:0 auto">
+  <label>原密码</label><input type="password" id="pwOld"><label>新密码</label><input type="password" id="pwNew"><label>确认</label><input type="password" id="pwNew2"></div>
+  <div class="btns" style="margin-top:12px"><button class="pri" id="pwDo">确定[Q]</button><button data-close="dlgPw">返回[F]</button></div></div></div>
+
+<div class="dlg wide" id="dlgPrint" hidden><div class="dtitle">票面预览 · 本地打印 <button class="dx" data-close="dlgPrint">✕</button></div>
+ <div class="dbody"><div id="pvBox" style="max-height:52vh;overflow:auto;background:#9a9a9a;padding:14px;display:flex;flex-wrap:wrap;gap:12px;justify-content:center"></div>
+  <div class="btns" style="margin-top:10px"><button class="pri" id="pvDo">打印[P]</button><button data-close="dlgPrint">返回[F]</button></div></div></div>
+
+<div class="dlg small" id="msgbox" hidden><div class="dtitle">提示 <button class="dx" id="mbX">✕</button></div>
+ <div class="dbody mbox"><span class="micon" id="mbIcon">ⓘ</span><span class="mtext" id="mbText"></span>
+  <div class="btns" id="mbBtns"></div></div></div>
+<div id="printArea"></div>
+<script src="js/store.js"></script><script src="js/counter.js"></script></body></html>
