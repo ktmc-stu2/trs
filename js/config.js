@@ -1,5 +1,4 @@
-/* ===== 全域設定 Global config · trs-12306 =====
-   databaseURL 已與控制台核對（asia-southeast1）。 */
+/* ===== 全域設定 Global config · trs-12306 ===== */
 window.FIREBASE_CONFIG = {
   apiKey: "AIzaSyBYbH3PYH3vWiC4I0NJV1ZsyvJcr1pBswQ",
   authDomain: "trs-12306.firebaseapp.com",
