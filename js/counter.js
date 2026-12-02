@@ -1,7 +1,37 @@
-/* 售票终端 · RTDB · 车站/窗口/班次由工号决定 · 本地打印 · 打字时快捷键暂停 */
-AU.require('clerk',(err,st)=>{if(err){location.href='index.html#'+err;return;}boot(st);});
-function boot(ST0){
-const WID=ST0.profile.winId;
+/* 售票终端 · 站点/窗口由本机绑定决定 · 本地打印 · 打字时快捷键暂停 */
+AU.require('clerk',(err,st)=>{if(err){location.href='index.html#'+err;return;}preBoot(st);});
+function preBoot(ST0){
+ Promise.all([R('stations').once('value'),R('windows').once('value')]).then(snaps=>{
+  DB.stations=snaps[0].val()||{};DB.windows=snaps[1].val()||{};
+  const dev=getDevice();
+  if(dev&&DB.windows[dev.winId]&&DB.windows[dev.winId].on){startTerminal(ST0,dev.winId);}
+  else openBind(ST0,dev?'本机绑定的窗口已停用或不存在，请重新选择。':'此电脑尚未绑定站点，请选择本机所属车站与窗口。');
+ }).catch(e=>{alert('读取站点失败：'+(e&&e.code||e));location.href='index.html';});
+}
+function openBind(ST0,note){
+ const dlg=document.createElement('div');dlg.className='dlg narrow';dlg.id='dlgBind';
+ dlg.innerHTML='<div class="dtitle">本站绑定（本机设定）</div><div class="dbody center">'
+  +'<div class="warnP">'+esc(note)+'</div>'
+  +'<fieldset style="text-align:left"><legend>车站 / 窗口</legend>'
+  +'<div class="frm"><label>车站</label><select id="bdSt"></select>'
+  +'<label>窗口</label><select id="bdWin"></select>'
+  +'<div class="note">绑定保存在此电脑浏览器；售票终端以此决定车站、窗口与票卷，与登入工号无关。管理台「系统设置」亦可更改。</div></div></fieldset>'
+  +'<div class="btns"><button class="pri" id="bdOk">确定绑定[Q]</button><button id="bdOut">返回登录</button></div></div>';
+ document.body.appendChild(dlg);
+ const stSel=dlg.querySelector('#bdSt'),winSel=dlg.querySelector('#bdWin');
+ const fillSt=()=>{stSel.innerHTML='';arrOf(DB.stations).filter(s=>s.on).forEach(s=>stSel.insertAdjacentHTML('beforeend','<option value="'+s.id+'">'+esc(s.name)+'站</option>'));fillWin();};
+ const fillWin=()=>{winSel.innerHTML='';arrOf(DB.windows).filter(w=>w.stationId===stSel.value&&w.on).forEach(w=>winSel.insertAdjacentHTML('beforeend','<option value="'+w.id+'">'+w.no+'号</option>'));};
+ stSel.onchange=fillWin;fillSt();
+ dlg.querySelector('#bdOut').onclick=()=>AU.signOut().then(()=>location.href='index.html');
+ dlg.querySelector('#bdOk').onclick=()=>{
+  const wid=winSel.value,sid=stSel.value;
+  if(!wid){beep('err');alert('该车站暂无启用窗口，请联系管理员。');return;}
+  setDevice({stationId:sid,winId:wid,at:Date.now()});
+  dlg.remove();syncDeviceProfile().then(()=>startTerminal(ST0,wid));};
+ dlg.querySelector('#bdOk').focus();
+ dlg.addEventListener('keydown',e=>{if(e.key==='Enter')dlg.querySelector('#bdOk').click();});
+}
+function startTerminal(ST0,WID){
 let W=win(WID);
 const S={rows:[],sel:-1,printed:0,printedAmt:0,nonCash:0,payCard:false,paused:false,fault:null,forced:false,forcedDone:'',
  last:[],mode:'普通客票',stack:[],menu:null,pending:null,authCB:null,stationTarget:'f3',dtSel:0,stSel:0,seSel:0,avSel:-1,vsSel:-1,
@@ -9,9 +39,10 @@ const S={rows:[],sel:-1,printed:0,printedAmt:0,nonCash:0,payCard:false,paused:fa
 const ST=()=>station(W?W.stationId:'')||{name:'?',office:''};
 $('abRole').textContent=ST0.role==='admin'?'管理员':'售票员';
 $('abName').textContent=ST0.profile.name+'（'+ST0.uidNo+'）';
-$('abWin').textContent=W?(stName(W)+' '+W.no+'号窗口'):'未分配窗口';
+$('abWin').textContent=W?(stName(W)+' '+W.no+'号窗口'):'未绑定';
 $('abOut').onclick=()=>AU.signOut().then(()=>location.href='index.html');
 window.onMirror=()=>{W=win(WID);if(W){$('abWin').textContent=stName(W)+' '+W.no+'号窗口';render();}};
+syncDeviceProfile();
 startMirror(ST0.role,WID,ST0.user.uid,()=>{S.ready=true;W=win(WID);render();
  if(sessionStorage.getItem('trs.shift.'+WID)!==ymd(new Date()))openShift();else focusGrid();});
 const resp=()=>{$('sResp').textContent=((DB.settings.respMin||150)+Math.floor(Math.random()*((DB.settings.respMax||250)-(DB.settings.respMin||150))))+'毫秒';};
@@ -55,7 +86,7 @@ const MENUS={
   ['订单查询(证件)','O',()=>{$('qoId').value='';$('qoB').innerHTML='';show('qryO');$('qoId').focus();}]],
  shift:[['暂停售票','Z',()=>{S.paused=!S.paused;render();resp();beep('key');}],['结账退出','I',()=>openSettle(false)],['不结账退出','O',noSettle]],
  help:[['热键说明','B',()=>msg('i','输入框内打字时字母/数字快捷键自动暂停；Enter 确认 · Esc 返回 · 方向键选择 · F1-F5 切换字段仍有效。离开输入框后 N 印票 · E 取消 · R 席别 · P 预览 · Ctrl+4 刷卡 · G/A/V/L/U/X/B 菜单恢复。')],
-  ['关于','A',()=>msg('i',(DB.settings.systemName||'售票系统模拟')+' · sTRS 终端 · Firebase RTDB · Arial+宋体 · 本地打印')]]};
+  ['关于','A',()=>msg('i',(DB.settings.systemName||'售票系统模拟')+' · sTRS 终端 · 本机绑定 '+deviceLabel()+' · 本地打印')]]};
 function setMode(m){S.mode=m;render();beep('key');focusGrid();if(m==='往返票')msg('i','往返票：首批印票后自动调换发/到站。');}
 function openMenu(key,anchor){closeMenu();S.menu=key;const p=$('menuPop');p.innerHTML='';
  MENUS[key].forEach(it=>{const d=document.createElement('div');d.innerHTML='<span>'+esc(it[0])+'</span><span class="hk">['+it[1]+']</span>';
@@ -252,7 +283,6 @@ $('pwDo').onclick=()=>{const nw=$('pwNew').value;
  ST0.user.reauthenticateWithCredential(cred).then(()=>ST0.user.updatePassword(nw)).then(()=>{
   hide('dlgPw');beep('ok');msg('i','密码已变更。');
  }).catch(e=>{beep('err');msg('i',e.code==='auth/wrong-password'?'原密码错误。':e.message);});};
-/* 主管授权：secondary app 验证，不破坏当前登入 */
 function needAuth(why,cb){S.authCB=cb;$('auWhy').textContent=why;$('auUid').value='';$('auPw').value='';show('dlgAuth');$('auUid').focus();}
 $('auOk').onclick=()=>{const no=$('auUid').value.trim(),pw=$('auPw').value;
  if(!no||!pw){beep('err');msg('i','请输入主管工号与密码。');return;}
