@@ -161,4 +161,28 @@ function seedData(){const T=(code,type,from,to,dep,arr,base,cls,stops,delay)=>{c
    's2-002':{id:'s2-002',no:'002',stationId:'s2',prefix:'B',cur:30112,rollStart:30112,shift:'白班',dayEnd:'16:00',nightEnd:'00:00',seat:'硬座',on:true,hb:0}},
   trains:{
    K1032:T('K1032','K','西安','贵阳','18:42','次日17:07',152.5,['硬座','软座','硬卧','软卧','无座'],[{no:1,st:'西安',arr:'--',dep:'18:42',km:0},{no:2,st:'安康',arr:'21:30',dep:'21:38',km:259},{no:3,st:'重庆北',arr:'05:12',dep:'05:30',km:790},{no:4,st:'贵阳',arr:'17:07',dep:'--',km:1290}]),
-   K378:T('K378','K','西安','南京','20:36','次日07:21',2
+   K378:T('K378','K','西安','南京','20:36','次日07:21',279.5,['硬座','硬卧','软卧','无座'],[{no:1,st:'西安',arr:'--',dep:'20:36',km:0},{no:2,st:'洛阳',arr:'01:20',dep:'01:28',km:387},{no:3,st:'南京',arr:'07:21',dep:'--',km:1050}],10),
+   '2672':T('2672','P','西安','大同','22:53','次日09:16',2,['硬座','无座'],[{no:1,st:'西安',arr:'--',dep:'22:53',km:0},{no:2,st:'大同',arr:'09:16',dep:'--',km:780}]),
+   G90:T('G90','G','西安北','北京西','18:19','22:26',515.5,['二等座','一等座','商务'],[{no:1,st:'西安北',arr:'--',dep:'18:19',km:0},{no:2,st:'北京西',arr:'22:26',dep:'--',km:1216}]),
+   K84:T('K84','K','西安','洛阳','10:05','15:02',54.5,['硬座','软座','硬卧','无座'],[{no:1,st:'西安',arr:'--',dep:'10:05',km:0},{no:2,st:'洛阳',arr:'15:02',dep:'--',km:387}]),
+   '8355':T('8355','P','西安','三原','12:13','12:47',8.5,['硬座','无座'],[{no:1,st:'西安',arr:'--',dep:'12:13',km:0},{no:2,st:'三原',arr:'12:47',dep:'--',km:48}]),
+   D6115:T('D6115','D','犀浦','青城山','14:17','14:47',10,['二等座','一等座','无座'],[{no:1,st:'犀浦',arr:'--',dep:'14:17',km:0},{no:2,st:'青城山',arr:'14:47',dep:'--',km:60}]),
+   T56:T('T56','T','西安','平遥','21:15','次日06:03',43.5,['硬座','软座','硬卧','软卧'],[{no:1,st:'西安',arr:'--',dep:'21:15',km:0},{no:2,st:'平遥',arr:'06:03',dep:'--',km:560}]),
+   T7:T('T7','T','北京西','绵阳','16:49','次日12:20',206,['硬座','软座','硬卧','软卧'],[{no:1,st:'北京西',arr:'--',dep:'16:49',km:0},{no:2,st:'西安',arr:'03:12',dep:'03:24',km:1090},{no:3,st:'绵阳',arr:'12:20',dep:'--',km:1780}]),
+   K316:T('K316','K','西安','成都','11:02','次日06:15',112,['硬座','硬卧','软卧','无座'],[{no:1,st:'西安',arr:'--',dep:'11:02',km:0},{no:2,st:'成都',arr:'06:15',dep:'--',km:1010}])},
+  design:{w:80,h:55,els:[
+   {id:'e1',type:'field',bind:'station',text:'',x:4,y:3,w:72,size:4.2,bold:true,ital:false,color:'#000000',align:'center',font:'default'},
+   {id:'e2',type:'field',bind:'no',text:'',x:44,y:9,w:32,size:4.6,bold:true,ital:false,color:'#cc0000',align:'right',font:'default'},
+   {id:'e3',type:'field',bind:'train',text:'',x:4,y:9,w:26,size:6,bold:true,ital:false,color:'#000000',align:'left',font:'default'},
+   {id:'e4',type:'field',bind:'from',text:'',x:4,y:17,w:20,size:5,bold:true,ital:false,color:'#000000',align:'left',font:'default'},
+   {id:'e5',type:'text',bind:'',text:'→',x:26,y:17,w:6,size:5,bold:true,ital:false,color:'#000000',align:'center',font:'default'},
+   {id:'e6',type:'field',bind:'to',text:'',x:34,y:17,w:20,size:5,bold:true,ital:false,color:'#000000',align:'left',font:'default'},
+   {id:'e7',type:'field',bind:'date',text:'',x:4,y:25,w:24,size:3.6,bold:false,ital:false,color:'#000000',align:'left',font:'default'},
+   {id:'e8',type:'field',bind:'dep',text:'',x:30,y:25,w:16,size:3.6,bold:false,ital:false,color:'#000000',align:'left',font:'default'},
+   {id:'e9',type:'field',bind:'cls',text:'',x:48,y:25,w:14,size:3.6,bold:false,ital:false,color:'#000000',align:'left',font:'default'},
+   {id:'e10',type:'field',bind:'price',text:'',x:62,y:25,w:14,size:4.2,bold:true,ital:false,color:'#0000cc',align:'right',font:'default'},
+   {id:'e11',type:'field',bind:'kind',text:'',x:4,y:31,w:12,size:3.4,bold:true,ital:false,color:'#000000',align:'left',font:'default'},
+   {id:'e12',type:'field',bind:'reason',text:'',x:18,y:31,w:30,size:3.2,bold:false,ital:false,color:'#c400c4',align:'left',font:'default'},
+   {id:'e13',type:'text',bind:'',text:'限乘当日当次车 · 窗口售票',x:4,y:37,w:50,size:3,bold:false,ital:false,color:'#000000',align:'left',font:'default'},
+   {id:'e14',type:'bar',bind:'no',text:'',x:56,y:36,w:20,size:8,bold:false,ital:false,color:'#000000',align:'left',font:'default'}]}};
+}
