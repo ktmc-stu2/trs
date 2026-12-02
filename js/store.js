@@ -1,4 +1,4 @@
-/* 售票系统模拟 · 数据/认证/声音/票面/本地打印 */
+/* 售票系统模拟 · 数据/认证/声音/票面/本地打印 · 输入守卫（打字时关闭快捷键） */
 const DBKEY='trs.db.v3',MM=96/25.4;
 const $=id=>document.getElementById(id);
 const pad=(n,l=6)=>String(n).padStart(l,'0');
@@ -113,14 +113,58 @@ const ticketData=(w,t)=>({station:stName(w),no:t.no,train:t.train+'次',from:t.f
 function barSVG(s,wmm,hmm){const w=wmm*MM;let x=0,rects='',v=hash(s);
  while(x<w-1){const bw=1+(v%3);v=(v*1103515245+12345)>>>0;if(v%2)rects+='<rect x="'+(x/MM)+'mm" y="0" width="'+(bw/MM)+'mm" height="'+hmm+'mm" fill="#000"/>';x+=bw+1;}
  return '<svg width="'+wmm+'mm" height="'+hmm+'mm" xmlns="http://www.w3.org/2000/svg">'+rects+'</svg>';}
-function ticketNode(w,t,editable){const d=DB.design,n=document.createElement('div');n.className='ticket';n.style.width=d.w+'mm';n.style.height=d.h+'mm';
+function ticketNode(w,t,editableTicket){const d=DB.design,n=document.createElement('div');n.className='ticket';n.style.width=d.w+'mm';n.style.height=d.h+'mm';
  const data=ticketData(w,t);
- for(const e of d.els){const el=document.createElement('div');el.className='tel'+(editable?' ed':'');el.dataset.id=e.id;
+ for(const e of d.els){const el=document.createElement('div');el.className='tel'+(editableTicket?' ed':'');el.dataset.id=e.id;
   el.style.left=e.x+'mm';el.style.top=e.y+'mm';el.style.width=e.w+'mm';el.style.fontSize=e.size+'mm';
   el.style.fontWeight=e.bold?'700':'400';el.style.fontStyle=e.ital?'italic':'normal';el.style.color=e.color;el.style.textAlign=e.align||'left';el.style.fontFamily=fontCSS(e.font);
   if(e.type==='bar'){el.innerHTML=barSVG(String(data[e.bind]||'0'),e.w,e.size);el.style.height=e.size+'mm';}
   else el.textContent=e.type==='text'?e.text:String(data[e.bind]??'');
   n.appendChild(el);}
  return n;}
-function localPrint(w,tickets){const pa=$('printArea');pa.innerHTML='';tickets.forEach(t=>pa.appendChild(ticketNode(w,t,false)));
+function localPrint(w,tickets){const pa=$('printArea');if(!pa)return;pa.innerHTML='';tickets.forEach(t=>pa.appendChild(ticketNode(w,t,false)));
  beep('print');setTimeout(()=>window.print(),60);}
+
+/* ================= 输入守卫：打字时关闭快捷键 ================= */
+const KB_TEXT_TYPES=new Set(['text','password','number','search','tel','email','url','date','datetime-local','month','week','time','']);
+let kbComposing=false;
+function kbEditable(el){
+ if(!el||el===document.body||el===document.documentElement)return false;
+ if(el.isContentEditable)return true;
+ const tag=el.tagName;
+ if(tag==='TEXTAREA')return !el.readOnly&&!el.disabled;
+ if(tag==='SELECT')return !el.disabled;
+ if(tag==='INPUT'){const t=(el.getAttribute('type')||'text').toLowerCase();
+  return KB_TEXT_TYPES.has(t)&&!el.readOnly&&!el.disabled;}
+ return false;}
+function isTyping(e){const el=(e&&e.target&&e.target.tagName)?e.target:document.activeElement;
+ return kbComposing||!!(e&&e.isComposing)||kbEditable(el);}
+const KB_PASS=new Set(['Escape','Enter','Tab','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Home','End','PageUp','PageDown','Backspace','Delete','Shift','Control','Alt','Meta','CapsLock']);
+document.addEventListener('compositionstart',()=>{kbComposing=true;kbPaint();},true);
+document.addEventListener('compositionend',()=>{kbComposing=false;kbPaint();},true);
+document.addEventListener('keydown',e=>{
+ if(e.ctrlKey&&!e.metaKey&&!e.altKey&&e.key==='4')return;
+ if(e.ctrlKey||e.metaKey||e.altKey){e.stopPropagation();return;}
+ if(!isTyping(e))return;
+ if(KB_PASS.has(e.key)||/^F\d{1,2}$/.test(e.key))return;
+ e.stopPropagation();
+},true);
+function kbPaint(){const c=$('kbState');if(!c)return;
+ const busy=isTyping({target:document.activeElement});
+ c.textContent=busy?'輸入中 · 快捷鍵暫停':'快捷鍵 就緒';
+ c.title=busy?'正在输入：字母/数字快捷键已暂停（Enter / Esc / 方向键 / F1-F5 仍有效）':'快捷键已就绪：可直接按括号内热键操作';
+ c.classList.toggle('busy',busy);}
+function kbInit(){const bar=document.querySelector('.menubar');if(!bar||$('kbState'))return;
+ if(!$('kbGuardStyle')){const st=document.createElement('style');st.id='kbGuardStyle';
+  st.textContent='.kbchip{border:1px solid #808080;background:#fff;color:#006000;padding:1px 8px;font-size:12px;font-weight:700;white-space:nowrap}'
+  +'.kbchip.busy{color:#a03030;border-color:#a03030;background:#fff0f0}'
+  +'.gridwrap:focus{outline:1px dotted #404040;outline-offset:-3px}';
+  document.head.appendChild(st);}
+ const chip=document.createElement('span');chip.id='kbState';chip.className='kbchip';
+ bar.insertBefore(chip,$('clock')||null);
+ document.addEventListener('focusin',kbPaint);
+ document.addEventListener('focusout',()=>setTimeout(kbPaint,0));
+ document.addEventListener('keyup',kbPaint);
+ document.addEventListener('mouseup',()=>setTimeout(kbPaint,0));
+ kbPaint();}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',kbInit);else kbInit();
